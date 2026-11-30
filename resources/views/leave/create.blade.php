@@ -1,12 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'Tạo đơn nghỉ phép')
-@section('subtitle', 'Điền thông tin nghỉ phép và gửi qua quy trình duyệt thác nước')
+@php $isEdit = isset($leave); @endphp
+
+@section('title', $isEdit ? 'Chỉnh sửa đơn nghỉ phép' : 'Tạo đơn nghỉ phép')
+@section('subtitle', $isEdit
+    ? 'Cập nhật thông tin đơn ' . $leave->code . ' (đơn chưa được duyệt bước nào)'
+    : 'Điền thông tin nghỉ phép và gửi qua quy trình duyệt thác nước')
 
 @section('actions')
-    <a href="{{ route('leave.index') }}" class="btn btn-outline btn-sm" data-back>
+    <a href="{{ $isEdit ? route('leave.show', $leave) : route('leave.index') }}" class="btn btn-outline btn-sm" data-back>
         <svg class="icon"><use href="#i-arrow-left"></use></svg>
-        Danh sách đơn
+        {{ $isEdit ? 'Chi tiết đơn' : 'Danh sách đơn' }}
     </a>
 @endsection
 
@@ -17,8 +21,9 @@
 @section('content')
     <script type="application/json" id="holiday-data">@json($holidayDates)</script>
 
-    <form method="POST" action="{{ route('leave.store') }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ $isEdit ? route('leave.update', $leave) : route('leave.store') }}" enctype="multipart/form-data">
         @csrf
+        @if ($isEdit) @method('PUT') @endif
         <div class="grid grid-2-1" style="align-items: start">
             <div class="card">
                 <div class="card-head">
@@ -48,7 +53,7 @@
                                             data-remaining="{{ $remaining }}"
                                             data-entitled="{{ $entitled }}"
                                             data-used="{{ $balance?->used_days ?? 0 }}"
-                                            @selected(old('leave_type_id') == $type->id)>
+                                            @selected((string) old('leave_type_id', $leave->leave_type_id ?? '') === (string) $type->id)>
                                         {{ $type->name }}
                                     </option>
                                 @endforeach
@@ -60,14 +65,16 @@
                         <div class="field">
                             <label for="start_date">Từ ngày <span class="req">*</span></label>
                             <input id="leave-start" type="date" name="start_date" class="input @error('start_date') is-invalid @enderror"
-                                   value="{{ old('start_date', now()->toDateString()) }}" min="{{ now()->toDateString() }}" required>
+                                   value="{{ old('start_date', $isEdit ? $leave->start_date->toDateString() : now()->toDateString()) }}"
+                                   @unless ($isEdit) min="{{ now()->toDateString() }}" @endunless required>
                             @error('start_date')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
 
                         <div class="field">
                             <label for="end_date">Đến ngày <span class="req">*</span></label>
                             <input id="leave-end" type="date" name="end_date" class="input @error('end_date') is-invalid @enderror"
-                                   value="{{ old('end_date', now()->toDateString()) }}" min="{{ now()->toDateString() }}" required>
+                                   value="{{ old('end_date', $isEdit ? $leave->end_date->toDateString() : now()->toDateString()) }}"
+                                   @unless ($isEdit) min="{{ now()->toDateString() }}" @endunless required>
                             @error('end_date')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
 
@@ -75,15 +82,15 @@
                             <label>Hình thức nghỉ <span class="req">*</span></label>
                             <div class="inline-options">
                                 <label class="checkbox-row">
-                                    <input type="radio" name="day_type" value="full" id="leave-day-type" @checked(old('day_type', 'full') === 'full')>
+                                    <input type="radio" name="day_type" value="full" id="leave-day-type" @checked(old('day_type', $leave->day_type ?? 'full') === 'full')>
                                     Cả ngày
                                 </label>
                                 <label class="checkbox-row">
-                                    <input type="radio" name="day_type" value="morning" @checked(old('day_type') === 'morning')>
+                                    <input type="radio" name="day_type" value="morning" @checked(old('day_type', $leave->day_type ?? null) === 'morning')>
                                     Buổi sáng (0,5 ngày)
                                 </label>
                                 <label class="checkbox-row">
-                                    <input type="radio" name="day_type" value="afternoon" @checked(old('day_type') === 'afternoon')>
+                                    <input type="radio" name="day_type" value="afternoon" @checked(old('day_type', $leave->day_type ?? null) === 'afternoon')>
                                     Buổi chiều (0,5 ngày)
                                 </label>
                             </div>
@@ -105,7 +112,7 @@
                             <select id="handover_to" name="handover_to" class="select">
                                 <option value="">— Không chọn —</option>
                                 @foreach ($handovers as $colleague)
-                                    <option value="{{ $colleague->id }}" @selected((string) old('handover_to') === (string) $colleague->id)>
+                                    <option value="{{ $colleague->id }}" @selected((string) old('handover_to', $leave->handover_to ?? '') === (string) $colleague->id)>
                                         {{ $colleague->name }} · {{ $colleague->position ?: $colleague->department?->name }}
                                     </option>
                                 @endforeach
@@ -123,7 +130,7 @@
                         <div class="field span-2">
                             <label for="reason">Lý do nghỉ <span class="req">*</span></label>
                             <textarea id="reason" name="reason" class="textarea @error('reason') is-invalid @enderror" required
-                                      placeholder="Mô tả lý do nghỉ, kế hoạch bàn giao công việc...">{{ old('reason') }}</textarea>
+                                      placeholder="Mô tả lý do nghỉ, kế hoạch bàn giao công việc...">{{ old('reason', $leave->reason ?? '') }}</textarea>
                             @error('reason')<span class="error-text">{{ $message }}</span>@enderror
                             <span class="help">Tối thiểu 10 ký tự, tối đa 1.000 ký tự.</span>
                         </div>
@@ -140,15 +147,20 @@
                             <span class="help" id="attachment-hint" style="display:none; color: var(--red-600); font-weight:600">
                                 Loại nghỉ này yêu cầu đính kèm giấy tờ chứng minh.
                             </span>
+                            @if ($isEdit && $leave->attachment)
+                                <span class="help">
+                                    Tệp hiện tại: <a href="{{ asset($leave->attachment) }}" target="_blank" rel="noopener">xem tệp đã tải lên</a>. Tải tệp mới để thay thế.
+                                </span>
+                            @endif
                             @error('attachment')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                     </div>
 
                     <div class="form-actions">
-                        <a href="{{ route('leave.index') }}" class="btn btn-outline" data-back>Huỷ bỏ</a>
+                        <a href="{{ $isEdit ? route('leave.show', $leave) : route('leave.index') }}" class="btn btn-outline" data-back>Huỷ bỏ</a>
                         <button type="submit" class="btn btn-primary">
-                            <svg class="icon"><use href="#i-send"></use></svg>
-                            Gửi đơn duyệt
+                            <svg class="icon"><use href="{{ $isEdit ? '#i-check' : '#i-send' }}"></use></svg>
+                            {{ $isEdit ? 'Lưu thay đổi' : 'Gửi đơn duyệt' }}
                         </button>
                     </div>
                 </div>

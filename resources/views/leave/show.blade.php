@@ -17,6 +17,12 @@
             </button>
         </form>
     @endif
+    @if ($canEdit)
+        <a href="{{ route('leave.edit', $leave) }}" class="btn btn-outline btn-sm">
+            <svg class="icon"><use href="#i-edit"></use></svg>
+            Sửa đơn
+        </a>
+    @endif
     @can('leave.delete')
         <form method="POST" action="{{ route('leave.destroy', $leave) }}" data-confirm="Xoá vĩnh viễn đơn {{ $leave->code }}? Quỹ phép đã trừ (nếu có) sẽ được hoàn lại.">
             @csrf

@@ -647,6 +647,27 @@ class ApprovalService
     }
 
     /**
+     * Cập nhật đơn nghỉ đang chờ duyệt: hoàn quỹ theo dữ liệu cũ rồi trừ lại theo dữ liệu mới.
+     */
+    public function updateLeaveRequest(LeaveRequest $leave, array $attributes, float $totalDays): void
+    {
+        DB::transaction(function () use ($leave, $attributes, $totalDays) {
+            $leave = LeaveRequest::whereKey($leave->id)->lockForUpdate()->firstOrFail();
+
+            $this->refundLeaveBalance($leave);
+
+            $leave->fill($attributes);
+            $leave->total_days = $totalDays;
+            $leave->save();
+            $leave->unsetRelation('leaveType');
+
+            $this->deductLeaveBalance($leave, true);
+
+            AuditLogger::log('update', 'leave', "Cập nhật đơn nghỉ {$leave->code}", $leave);
+        });
+    }
+
+    /**
      * Trừ quỹ khi gửi đơn; bỏ qua nếu đơn đã trừ hoặc loại phép không theo dõi quỹ.
      */
     protected function deductLeaveBalance(Model $requestable, bool $enforceAvailable = false): void

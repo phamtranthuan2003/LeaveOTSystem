@@ -89,6 +89,151 @@ class LeaveRequestController extends Controller
         return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain'));
     }
 
+    public function edit(Request $request, LeaveRequest $leave): View
+    {
+        $this->authorizeEditScope($request->user(), $leave);
+        abort_unless($this->isLeaveEditable($leave), 403, 'Chỉ có thể chỉnh sửa đơn đang chờ duyệt và chưa được duyệt bước nào.');
+
+        $user = $leave->user;
+        $year = (int) $leave->start_date->year;
+
+        $leaveTypes = LeaveType::query()
+            ->where(fn ($q) => $q->where('active', true)->orWhere('id', $leave->leave_type_id))
+            ->orderBy('id')
+            ->get();
+
+        $balances = $leaveTypes->mapWithKeys(fn (LeaveType $type) => [
+            $type->id => $user->leaveBalance($type->id, LeaveBalance::yearFor($type, $leave->start_date)),
+        ]);
+
+        $handovers = $user->department_id
+            ? User::active()
+                ->where('id', '!=', $user->id)
+                ->where('department_id', $user->department_id)
+                ->orderBy('name')
+                ->get()
+            : collect();
+
+        $holidays = Holiday::whereYear('holiday_date', $year)->orderBy('holiday_date')->get();
+        $approvalChain = app(ApprovalService::class)->buildChain($user, 'leave');
+
+        return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain', 'leave'));
+    }
+
+    public function update(Request $request, LeaveRequest $leave, LeaveCalculator $calculator, ApprovalService $approvals): RedirectResponse
+    {
+        $this->authorizeEditScope($request->user(), $leave);
+
+        $owner = $leave->user;
+        $oldAttachment = $leave->attachment;
+        $oldHandover = (int) $leave->handover_to;
+
+        if (! $this->isLeaveEditable($leave)) {
+            return redirect()->route('leave.show', $leave)
+                ->with('error', 'Đơn đã được xử lý, không thể chỉnh sửa.');
+        }
+
+        $data = $request->validate([
+            'leave_type_id' => ['required', 'exists:leave_types,id'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'day_type' => ['required', 'in:full,morning,afternoon'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'handover_to' => ['nullable', 'exists:users,id'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:5120'],
+        ], [
+            'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
+            'reason.min' => 'Vui lòng nhập lý do nghỉ tối thiểu 10 ký tự.',
+            'attachment.mimes' => 'Tệp đính kèm phải là PDF, JPG, PNG, DOC hoặc DOCX.',
+            'attachment.max' => 'Tệp đính kèm tối đa 5MB.',
+        ]);
+
+        $leaveType = LeaveType::find($data['leave_type_id']);
+
+        if (! $leaveType || (! $leaveType->active && (int) $leaveType->id !== (int) $leave->leave_type_id)) {
+            return back()->withInput()->withErrors(['leave_type_id' => 'Loại nghỉ phép không còn hiệu lực.']);
+        }
+
+        if ($data['day_type'] !== 'full' && $data['start_date'] !== $data['end_date']) {
+            return back()->withInput()->withErrors(['day_type' => 'Nghỉ nửa ngày chỉ áp dụng cho đơn trong cùng một ngày.']);
+        }
+
+        if ((int) ($data['handover_to'] ?? 0) === (int) $owner->id) {
+            return back()->withInput()->withErrors(['handover_to' => 'Không thể chọn chính người nghỉ làm người bàn giao.']);
+        }
+
+        if (! empty($data['handover_to'])) {
+            $handover = User::find($data['handover_to']);
+
+            if (! $owner->department_id || (int) $handover?->department_id !== (int) $owner->department_id) {
+                return back()->withInput()->withErrors(['handover_to' => 'Người nhận bàn giao phải cùng phòng ban với người nghỉ.']);
+            }
+        }
+
+        if ($leaveType->requires_attachment && ! $request->hasFile('attachment') && ! $oldAttachment) {
+            return back()->withInput()->withErrors(['attachment' => 'Loại nghỉ này yêu cầu tệp đính kèm (ví dụ giấy khám bệnh).']);
+        }
+
+        $start = Carbon::parse($data['start_date'])->startOfDay();
+        $end = Carbon::parse($data['end_date'])->startOfDay();
+        $totalDays = $calculator->workingDays($start, $end, $data['day_type']);
+
+        if ($totalDays <= 0) {
+            return back()->withInput()->withErrors(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc (Chủ nhật, ngày lễ hoặc buổi chiều Thứ 7).']);
+        }
+
+        $overlap = LeaveRequest::where('user_id', $owner->id)
+            ->where('id', '!=', $leave->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->exists();
+
+        if ($overlap) {
+            return back()->withInput()->withErrors(['start_date' => 'Người nghỉ đã có đơn trùng khoảng thời gian này.']);
+        }
+
+        $newAttachmentPath = null;
+
+        if ($request->hasFile('attachment')) {
+            $file = $request->file('attachment');
+            $filename = now()->format('YmdHis').'_'.Str::random(8).'.'.$file->getClientOriginalExtension();
+            $file->move(public_path('uploads/attachments'), $filename);
+            $newAttachmentPath = 'uploads/attachments/'.$filename;
+        }
+
+        try {
+            $approvals->updateLeaveRequest($leave, [
+                'leave_type_id' => $leaveType->id,
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
+                'day_type' => $data['day_type'],
+                'reason' => $data['reason'],
+                'handover_to' => $data['handover_to'] ?? null,
+                'attachment' => $newAttachmentPath ?? $oldAttachment,
+            ], $totalDays);
+        } catch (\RuntimeException $e) {
+            if ($newAttachmentPath && file_exists(public_path($newAttachmentPath))) {
+                @unlink(public_path($newAttachmentPath));
+            }
+
+            return back()->withInput()->withErrors(['leave_type_id' => $e->getMessage()]);
+        }
+
+        if ($newAttachmentPath && $oldAttachment && file_exists(public_path($oldAttachment))) {
+            @unlink(public_path($oldAttachment));
+        }
+
+        $leave->refresh();
+
+        if ((int) ($data['handover_to'] ?? 0) !== 0 && (int) $leave->handover_to !== $oldHandover) {
+            $this->mailHandover($leave);
+        }
+
+        return redirect()->route('leave.show', $leave)
+            ->with('success', "Đã cập nhật đơn nghỉ {$leave->code}.");
+    }
+
     public function store(Request $request, LeaveCalculator $calculator, ApprovalService $approvals): RedirectResponse
     {
         $user = $request->user();
@@ -254,7 +399,9 @@ class LeaveRequestController extends Controller
             && in_array($leave->status, ['pending', 'approved'], true)
             && ($leave->status === 'pending' || $leave->start_date->gte(today()));
 
-        return view('leave.show', compact('leave', 'currentApproval', 'canApprove', 'canApproveAll', 'canCancel'));
+        $canEdit = $this->canEditLeave($user, $leave);
+
+        return view('leave.show', compact('leave', 'currentApproval', 'canApprove', 'canApproveAll', 'canCancel', 'canEdit'));
     }
 
     public function cancel(Request $request, LeaveRequest $leave, ApprovalService $approvals): RedirectResponse
@@ -282,6 +429,40 @@ class LeaveRequestController extends Controller
 
         return redirect()->route('leave.index', ['scope' => $scope])
             ->with('success', "Đã xoá đơn nghỉ {$code}.");
+    }
+
+    protected function canEditLeave(User $user, LeaveRequest $leave): bool
+    {
+        if (! $this->isLeaveEditable($leave)) {
+            return false;
+        }
+
+        if ($user->isRole('admin', 'hr')) {
+            return true;
+        }
+
+        return $leave->user_id === $user->id && $user->hasPermission('leave.edit');
+    }
+
+    protected function authorizeEditScope(User $user, LeaveRequest $leave): void
+    {
+        if ($user->isRole('admin', 'hr')) {
+            return;
+        }
+
+        if (! $user->hasPermission('leave.edit')) {
+            abort(403, 'Bạn không có quyền chỉnh sửa đơn nghỉ phép.');
+        }
+
+        if ($leave->user_id !== $user->id) {
+            abort(403, 'Bạn chỉ có thể chỉnh sửa đơn nghỉ phép của mình.');
+        }
+    }
+
+    protected function isLeaveEditable(LeaveRequest $leave): bool
+    {
+        return $leave->status === 'pending'
+            && ! $leave->approvals()->where('status', '!=', 'pending')->exists();
     }
 
     protected function authorizeView(User $user, LeaveRequest $leave): void

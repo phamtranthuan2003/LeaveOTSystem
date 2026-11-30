@@ -43,6 +43,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:leave.create')->name('leave.store');
     Route::get('/leave/{leave}', [LeaveRequestController::class, 'show'])
         ->name('leave.show');
+    Route::get('/leave/{leave}/edit', [LeaveRequestController::class, 'edit'])
+        ->name('leave.edit');
+    Route::put('/leave/{leave}', [LeaveRequestController::class, 'update'])
+        ->name('leave.update');
     Route::post('/leave/{leave}/cancel', [LeaveRequestController::class, 'cancel'])
         ->middleware('can:leave.cancel.own')->name('leave.cancel');
     Route::delete('/leave/{leave}', [LeaveRequestController::class, 'destroy'])
