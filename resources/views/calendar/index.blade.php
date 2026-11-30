@@ -57,7 +57,7 @@
                 <a href="{{ route('calendar.index') }}" class="btn btn-ghost btn-sm">Hôm nay</a>
             </div>
             <form method="GET" action="{{ route('calendar.index') }}" class="flex gap-8 items-center">
-                <input type="month" name="month" class="input" style="min-height: 34px; padding: 6px 10px; width: 165px"
+                <input type="month" name="month" class="input" style="min-height: 34px; padding: 6px 10px; width: 180px"
                        value="{{ $month->format('Y-m') }}" data-auto-submit>
             </form>
         </div>
