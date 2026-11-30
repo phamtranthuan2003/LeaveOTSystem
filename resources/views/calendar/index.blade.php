@@ -188,9 +188,6 @@
                     @can('leave.approve')
                         <a href="{{ route('approvals.index') }}" class="btn btn-outline"><svg class="icon"><use href="#i-check"></use></svg> Duyệt đơn</a>
                     @endcan
-                    @can('team.view')
-                        <a href="{{ route('team.index') }}" class="btn btn-outline"><svg class="icon"><use href="#i-users"></use></svg> Đội nhóm</a>
-                    @endcan
                 </div>
             </div>
         </div>

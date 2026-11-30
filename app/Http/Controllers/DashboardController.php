@@ -87,11 +87,6 @@ class DashboardController extends Controller
                     'hint' => 'Đang trong quy trình duyệt', 'url' => route('leave.index'),
                 ],
                 [
-                    'icon' => 'users', 'tone' => 'primary', 'label' => 'Đồng đội nghỉ hôm nay',
-                    'value' => $onLeaveToday->where('user_id', '!=', $user->id)->count(), 'suffix' => 'người',
-                    'hint' => $today->format('d/m/Y'), 'url' => route('team.index'),
-                ],
-                [
                     'icon' => 'clock', 'tone' => 'info', 'label' => 'Giờ OT tháng này',
                     'value' => number_format($otHoursMonth, ($otHoursMonth == floor($otHoursMonth) ? 0 : 1), ',', '.'),
                     'suffix' => 'giờ', 'hint' => 'Đã được duyệt', 'url' => route('overtime.index'),

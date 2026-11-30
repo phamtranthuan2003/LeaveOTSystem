@@ -18,7 +18,6 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OvertimeRequestController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => auth()->check() ? redirect()->route(home_route_name()) : redirect()->route('login'));
@@ -77,8 +76,6 @@ Route::middleware('auth')->group(function () {
     // Lịch, đội nhóm, quỹ phép
     Route::get('/calendar', [CalendarController::class, 'index'])
         ->middleware('can:calendar.view')->name('calendar.index');
-    Route::get('/team', [TeamController::class, 'index'])
-        ->middleware('can:team.view')->name('team.index');
     Route::get('/balances', [BalanceController::class, 'index'])
         ->middleware('can:balance.view.own')->name('balances.index');
 

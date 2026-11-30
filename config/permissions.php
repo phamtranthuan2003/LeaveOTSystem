@@ -21,8 +21,7 @@ return [
             'ot.approve'            => 'Duyệt đăng ký OT',
             'ot.view.all'           => 'Xem toàn bộ đơn OT',
         ],
-        'Đội nhóm & lịch' => [
-            'team.view'             => 'Xem đội nhóm & quỹ phép thành viên',
+        'Lịch' => [
             'calendar.view'         => 'Xem lịch nghỉ / OT',
         ],
         'Quỹ phép' => [
@@ -102,29 +101,29 @@ return [
         'employee' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own',
             'ot.create', 'ot.view.own', 'ot.cancel.own', 'calendar.view',
-            'balance.view.own', 'team.view',
+            'balance.view.own',
         ],
         'leader' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'calendar.view',
-            'balance.view.own', 'team.view',
+            'balance.view.own',
         ],
         'manager' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'calendar.view',
-            'balance.view.own', 'team.view', 'report.view',
+            'balance.view.own', 'report.view',
         ],
         'director' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'leave.view.all', 'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'ot.view.all',
-            'calendar.view', 'balance.view.own', 'team.view', 'report.view', 'report.export',
+            'calendar.view', 'balance.view.own', 'report.view', 'report.export',
             'user.view', 'audit.view',
         ],
         'hr' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'leave.view.all', 'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'ot.view.all',
             'calendar.view', 'balance.view.own', 'balance.view.all',
-            'balance.update', 'balance.adjust', 'team.view',
+            'balance.update', 'balance.adjust',
             'user.view', 'user.create', 'user.update', 'user.toggle', 'user.reset_password', 'user.delete',
             'department.view', 'department.create', 'department.update', 'department.toggle', 'department.delete',
             'leavetype.view', 'leavetype.create', 'leavetype.update', 'leavetype.toggle', 'leavetype.delete',

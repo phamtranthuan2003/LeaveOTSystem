@@ -60,17 +60,11 @@
             </div>
 
             <div class="nav-section">
-                <div class="nav-label">Đội nhóm &amp; lịch</div>
+                <div class="nav-label">Lịch &amp; quỹ phép</div>
                 @can('calendar.view')
                 <a href="{{ route('calendar.index') }}" class="nav-link {{ request()->routeIs('calendar.*') ? 'active' : '' }}">
                     <svg class="icon"><use href="#i-calendar"></use></svg>
                     Lịch nghỉ &amp; OT
-                </a>
-                @endcan
-                @can('team.view')
-                <a href="{{ route('team.index') }}" class="nav-link {{ request()->routeIs('team.*') ? 'active' : '' }}">
-                    <svg class="icon"><use href="#i-users"></use></svg>
-                    Đội nhóm của tôi
                 </a>
                 @endcan
                 @can('balance.view.own')

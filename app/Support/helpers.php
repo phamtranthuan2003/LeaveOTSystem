@@ -37,7 +37,6 @@ if (!function_exists('home_route_name')) {
             'leave.approve'     => 'approvals.index',
             'ot.approve'        => 'approvals.index',
             'calendar.view'     => 'calendar.index',
-            'team.view'         => 'team.index',
             'balance.view.own'  => 'balances.index',
             'balance.view.all'  => 'admin.balances.index',
             'user.view'         => 'admin.users.index',
