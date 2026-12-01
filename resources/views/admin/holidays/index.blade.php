@@ -3,6 +3,21 @@
 @section('title', 'Ngày lễ')
 @section('subtitle', 'Khai báo ngày lễ để tính ngày làm việc và hệ số OT ngày lễ')
 
+@section('actions')
+    @can('holiday.view')
+        <a href="{{ route('admin.holidays.export') }}" class="btn btn-outline btn-sm">
+            <svg class="icon"><use href="#i-download"></use></svg>
+            Xuất CSV
+        </a>
+    @endcan
+    @can('holiday.create')
+        <button type="button" class="btn btn-outline btn-sm" data-modal-open="#holiday-import">
+            <svg class="icon"><use href="#i-file"></use></svg>
+            Import CSV
+        </button>
+    @endcan
+@endsection
+
 @section('content')
     <div class="grid grid-2-1">
         <div class="card">
@@ -131,4 +146,15 @@
         </div>
         @endif
     </div>
+
+    @can('holiday.create')
+        @include('admin.partials.import-modal', [
+            'modalId' => 'holiday-import',
+            'action' => route('admin.holidays.import'),
+            'title' => 'Import ngày lễ từ CSV',
+            'subtitle' => 'Thêm mới hoặc cập nhật ngày lễ theo ngày',
+            'templateUrl' => route('admin.holidays.import-template'),
+            'hint' => '<p>Cột bắt buộc: <b>Ngày</b> (dd/mm/yyyy), <b>Tên ngày lễ</b>. Cột tuỳ chọn: Ghi chú.</p><p class="mt-8">Ngày đã khai báo sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+        ])
+    @endcan
 @endsection

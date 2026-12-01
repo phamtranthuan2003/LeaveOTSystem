@@ -160,7 +160,8 @@ Quyền được kiểm tra 3 lớp: middleware `can:` trên route, `@can` trong
 - Phòng ban dạng cây (4 cấp: Tập đoàn → Khối/Ban → Phòng → Nhóm).
 - Danh mục loại nghỉ phép (màu, ngày mặc định, trừ quỹ, bắt buộc tệp, có lương).
 - Ngày lễ theo năm.
-- Quỹ phép: tổng hợp toàn công ty, khởi tạo theo năm, chuyển năm, **cộng/trừ nhanh ngày phép cho bất kỳ nhân sự** (có lý do, ghi audit log và gửi thông báo), điều chỉnh thủ công từng chỉ số.
+- Quỹ phép: tổng hợp toàn công ty, khởi tạo theo năm, thâm niên (không reset vào tháng 3), **cộng/trừ nhanh ngày phép cho bất kỳ nhân sự** (có lý do, ghi audit log và gửi thông báo), điều chỉnh thủ công từng chỉ số.
+- Import / xuất CSV cho nhân sự, cơ cấu phòng ban, quỹ phép, loại nghỉ, ngày lễ, vai trò & quyền. Quỹ phép có thêm nút **Tải file mẫu CSV** ngay trong hộp import.
 - Ma trận phân quyền theo vai trò.
 - Cấu hình hệ thống (thông tin công ty, chính sách nghỉ, hệ số OT).
 - Audit log: lọc theo từ khoá, phân hệ, khoảng ngày.

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\LeaveType;
 use App\Services\AuditLogger;
+use App\Support\CsvFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeaveTypeController extends Controller
 {
@@ -63,6 +65,191 @@ class LeaveTypeController extends Controller
         AuditLogger::log('leavetype.delete', 'leave-types', "Xoá loại nghỉ {$name}");
 
         return back()->with('success', "Đã xoá loại nghỉ {$name}.");
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $rows = LeaveType::orderBy('id')->get()->map(fn (LeaveType $type) => [
+            $type->code,
+            $type->name,
+            $type->categoryLabel(),
+            $type->color,
+            round((float) $type->default_days, 1),
+            $type->deduct_balance ? 'Có' : 'Không',
+            $type->requires_attachment ? 'Có' : 'Không',
+            $type->is_paid ? 'Có' : 'Không',
+            (string) ($type->description ?? ''),
+            $type->active ? 'Đang dùng' : 'Ngưng',
+        ]);
+
+        return CsvFile::download(
+            'loai-nghi-'.now()->format('Ymd-His').'.csv',
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            $rows
+        );
+    }
+
+    public function importTemplate(): StreamedResponse
+    {
+        return CsvFile::download(
+            'mau-loai-nghi.csv',
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            [[
+                'BL', 'Nghỉ bù', 'Nghỉ phép', '#123456', 2, 'Có', 'Không', 'Có', 'Mô tả loại nghỉ', 'Đang dùng',
+            ]]
+        );
+    }
+
+    public function importCsv(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        ], [
+            'file.required' => 'Vui lòng chọn tệp CSV loại nghỉ.',
+            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.max' => 'Tệp tối đa 10MB.',
+        ]);
+
+        try {
+            $rows = CsvFile::read($request->file('file'));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+        }
+
+        $headerIndex = null;
+
+        foreach ($rows as $index => $row) {
+            if (! CsvFile::isEmptyRow($row)) {
+                $headerIndex = $index;
+                break;
+            }
+        }
+
+        if ($headerIndex === null) {
+            return back()->with('error', 'Tệp không có dữ liệu.');
+        }
+
+        $columns = CsvFile::columns($rows[$headerIndex], [
+            'code' => ['ma', 'ma loai nghi', 'ma loai phep', 'code'],
+            'name' => ['ten', 'ten loai nghi', 'ten loai phep', 'name'],
+            'category' => ['nhom', 'nhom don', 'category'],
+            'color' => ['mau', 'mau nhan dien', 'color'],
+            'default_days' => ['mac dinh', 'so ngay mac dinh', 'default days'],
+            'deduct_balance' => ['tru quy', 'tru vao quy phep', 'deduct balance'],
+            'requires_attachment' => ['yeu cau tep', 'bat buoc dinh kem', 'requires attachment'],
+            'is_paid' => ['co luong', 'nghi co luong', 'is paid'],
+            'description' => ['mo ta', 'description'],
+            'active' => ['trang thai', 'active'],
+        ]);
+
+        if (array_diff(['code', 'name'], array_keys($columns))) {
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Mã, Tên loại nghỉ. Hãy xuất CSV từ hệ thống để lấy đúng mẫu.');
+        }
+
+        $has = fn (string $field): bool => array_key_exists($field, $columns);
+        $cell = fn (array $row, string $field) => $has($field) ? ($row[$columns[$field]] ?? null) : null;
+
+        $lookup = [];
+
+        foreach (LeaveType::all() as $type) {
+            $lookup[CsvFile::normalize($type->code)] = $type;
+        }
+
+        $errors = [];
+        $created = 0;
+        $updated = 0;
+
+        foreach (array_slice($rows, $headerIndex + 1, null, true) as $index => $row) {
+            if (CsvFile::isEmptyRow($row)) {
+                continue;
+            }
+
+            $line = $index + 1;
+            $code = trim((string) $cell($row, 'code'));
+            $name = trim((string) $cell($row, 'name'));
+
+            if (! preg_match('/^[A-Za-z0-9_-]{1,20}$/', $code)) {
+                $errors[] = "Dòng {$line}: mã loại nghỉ không hợp lệ (chữ, số, gạch ngang/gạch dưới, tối đa 20 ký tự).";
+                continue;
+            }
+
+            if ($name === '' || mb_strlen($name) > 255) {
+                $errors[] = "Dòng {$line}: tên loại nghỉ không hợp lệ.";
+                continue;
+            }
+
+            $type = $lookup[CsvFile::normalize($code)] ?? null;
+
+            $category = $has('category') && trim((string) $cell($row, 'category')) !== ''
+                ? $this->categoryFromLabel((string) $cell($row, 'category'))
+                : ($type?->category ?? LeaveType::CATEGORY_LEAVE);
+
+            if ($category === null) {
+                $errors[] = "Dòng {$line}: nhóm đơn \"".$cell($row, 'category').'" không hợp lệ.';
+                continue;
+            }
+
+            $color = $has('color') && trim((string) $cell($row, 'color')) !== ''
+                ? trim((string) $cell($row, 'color'))
+                : ($type?->color ?? '#2f6bff');
+
+            if (! preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
+                $errors[] = "Dòng {$line}: màu phải ở định dạng #RRGGBB.";
+                continue;
+            }
+
+            $defaultDays = $has('default_days')
+                ? CsvFile::number($cell($row, 'default_days'))
+                : (float) ($type?->default_days ?? 0);
+
+            if ($defaultDays === null || $defaultDays < 0 || $defaultDays > 9999) {
+                $errors[] = "Dòng {$line}: số ngày mặc định không hợp lệ.";
+                continue;
+            }
+
+            $data = [
+                'name' => $name,
+                'category' => $category,
+                'color' => $color,
+                'default_days' => round($defaultDays, 1),
+                'deduct_balance' => $has('deduct_balance') ? CsvFile::bool($cell($row, 'deduct_balance'), true) : ($type?->deduct_balance ?? true),
+                'requires_attachment' => $has('requires_attachment') ? CsvFile::bool($cell($row, 'requires_attachment'), false) : ($type?->requires_attachment ?? false),
+                'is_paid' => $has('is_paid') ? CsvFile::bool($cell($row, 'is_paid'), true) : ($type?->is_paid ?? true),
+                'description' => $has('description') ? ((string) $cell($row, 'description') ?: null) : $type?->description,
+                'active' => $has('active') ? CsvFile::bool($cell($row, 'active'), true) : ($type?->active ?? true),
+            ];
+
+            if ($type) {
+                $type->update($data);
+                $updated++;
+            } else {
+                LeaveType::create($data + ['code' => $code]);
+                $created++;
+            }
+        }
+
+        AuditLogger::log('leavetype.import', 'leave-types', "Import loại nghỉ CSV: {$created} tạo mới, {$updated} cập nhật", null, [
+            'created' => $created,
+            'updated' => $updated,
+            'errors' => count($errors),
+        ]);
+
+        $redirect = back()->with($errors ? 'error' : 'success', "Import loại nghỉ: {$created} dòng tạo mới, {$updated} dòng cập nhật.");
+
+        return $errors ? $redirect->with('import_errors', $errors) : $redirect;
+    }
+
+    protected function categoryFromLabel(string $label): ?string
+    {
+        return match (CsvFile::normalize($label)) {
+            'leave', 'nghi phep', 'nghi' => LeaveType::CATEGORY_LEAVE,
+            'late early', 'di muon ve som' => LeaveType::CATEGORY_LATE_EARLY,
+            'business trip', 'di cong tac' => LeaveType::CATEGORY_BUSINESS_TRIP,
+            'forgot attendance', 'quen cham cong' => LeaveType::CATEGORY_FORGOT_ATTENDANCE,
+            default => null,
+        };
     }
 
     protected function validated(Request $request, ?LeaveType $leaveType = null): array

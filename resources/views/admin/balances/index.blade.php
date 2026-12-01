@@ -81,13 +81,23 @@
         <div class="card-head">
             <div>
                 <div class="card-title"><svg class="icon"><use href="#i-wallet"></use></svg> Quỹ phép năm {{ $year }}</div>
-                <div class="card-sub">Cộng/trừ nhanh hoặc chỉnh sửa trực tiếp ngày được hưởng, chuyển năm và đã dùng</div>
+                <div class="card-sub">Cộng/trừ nhanh hoặc chỉnh sửa trực tiếp ngày được hưởng, thâm niên và đã dùng</div>
             </div>
-            <a href="{{ route('admin.balances.export', request()->only(['year', 'leave_type_id', 'department_id', 'q'])) }}"
-               class="btn btn-outline btn-sm">
-                <svg class="icon"><use href="#i-download"></use></svg>
-                Xuất Excel
-            </a>
+            <div class="flex items-center gap-8">
+                @can('balance.view.all')
+                    <a href="{{ route('admin.balances.export-csv', request()->only(['year', 'leave_type_id', 'department_id', 'q'])) }}"
+                       class="btn btn-outline btn-sm">
+                        <svg class="icon"><use href="#i-download"></use></svg>
+                        Xuất CSV
+                    </a>
+                @endcan
+                @can('balance.update')
+                    <button type="button" class="btn btn-outline btn-sm" data-modal-open="#balance-import">
+                        <svg class="icon"><use href="#i-file"></use></svg>
+                        Import CSV
+                    </button>
+                @endcan
+            </div>
         </div>
         <div class="card-body flush">
             <div class="table-wrap">
@@ -97,7 +107,7 @@
                             <th>Nhân sự</th>
                             <th>Phòng ban</th>
                             <th>Được hưởng</th>
-                            <th>Chuyển năm</th>
+                            <th>Thâm niên</th>
                             <th>Đã dùng</th>
                             <th>Còn lại</th>
                             <th></th>
@@ -261,7 +271,7 @@
                                 <input id="entitled-{{ $employee->id }}" name="entitled_days" type="number" step="0.5" min="0" max="60" class="input" value="{{ old('entitled_days', $balance?->entitled_days ?? $selectedType?->default_days ?? 0) }}" required>
                             </div>
                             <div class="field">
-                                <label for="carried-{{ $employee->id }}">Ngày chuyển năm <span class="req">*</span></label>
+                                <label for="carried-{{ $employee->id }}">Thâm niên <span class="req">*</span></label>
                                 <input id="carried-{{ $employee->id }}" name="carried_over" type="number" step="0.5" min="0" max="60" class="input" value="{{ old('carried_over', $balance?->carried_over ?? 0) }}" required>
                             </div>
                             <div class="field">
@@ -275,7 +285,7 @@
                         </div>
                         <div class="note-box mt-16">
                             Hồ sơ hiện tại: <b>{{ $balance ? 'đã khởi tạo' : 'chưa khởi tạo (đang dùng mặc định)' }}</b>.
-                            Công thức còn lại = Được hưởng − Đã dùng.
+                            Công thức còn lại = Được hưởng + Thâm niên − Đã dùng.
                         </div>
                     </div>
                     <div class="modal-foot">
@@ -287,4 +297,16 @@
         </div>
         @endcan
     @endforeach
+
+    @can('balance.update')
+        @include('admin.partials.import-modal', [
+            'modalId' => 'balance-import',
+            'action' => route('admin.balances.import'),
+            'title' => 'Import quỹ phép từ CSV',
+            'subtitle' => 'Cập nhật ngày được hưởng và thâm niên phép năm cho từng nhân sự',
+            'hidden' => ['year' => $year],
+            'templateUrl' => route('admin.balances.import-template', ['year' => $year]),
+            'hint' => '<p>File mẫu liệt kê toàn bộ nhân sự kèm phòng ban, 2 cột cuối để trống: Được hưởng, Thâm niên. Chỉ cần điền <b>Được hưởng</b> (bắt buộc, chưa gồm thâm niên); bỏ trống Thâm niên = giữ nguyên. Dòng để trống Được hưởng sẽ được bỏ qua. Quỹ phép ghi vào năm đang xem (mặc định là kỳ phép tại thời điểm import).</p><p class="mt-8">Import luôn áp dụng cho phép năm; Đã dùng giữ nguyên (0 nếu chưa có). Chưa có tệp? Bấm <b>Tải file mẫu CSV</b>, hoặc <b>Xuất CSV</b> để lấy dữ liệu hiện tại.</p>',
+        ])
+    @endcan
 @endsection

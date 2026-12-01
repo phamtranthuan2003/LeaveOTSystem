@@ -10,13 +10,11 @@ use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\BalanceService;
+use App\Support\CsvFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BalanceController extends Controller
@@ -168,30 +166,35 @@ class BalanceController extends Controller
         return back()->with('success', "Đã {$verb} {$amount} {$leaveType->name} cho {$user->name}.");
     }
 
-    public function export(Request $request): StreamedResponse
+    public function importTemplate(Request $request): StreamedResponse
     {
-        $currentYear = LeaveBalance::cycleYear();
-        $year = (int) $request->input('year', $currentYear);
-        if ($year < $currentYear - 3 || $year > $currentYear + 1) {
-            $year = $currentYear;
-        }
+        $year = $this->resolveYear($request);
 
-        $leaveTypes = LeaveType::where('deduct_balance', true)->orderBy('id')->get();
-        $annual = $leaveTypes->firstWhere('id', LeaveType::annual()?->id) ?? $leaveTypes->first();
-        $leaveTypeId = (int) $request->input('leave_type_id', $annual?->id);
-        $selectedType = $leaveTypes->firstWhere('id', $leaveTypeId) ?? $annual;
-
-        $users = User::query()
+        $rows = User::query()
             ->where('status', 'active')
-            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
-            ->when($request->filled('q'), function ($q) use ($request) {
-                $keyword = trim((string) $request->input('q'));
-                $q->where(fn ($w) => $w->where('name', 'like', "%{$keyword}%")
-                    ->orWhere('employee_code', 'like', "%{$keyword}%"));
-            })
             ->with('department')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(fn (User $employee) => [
+                $employee->employee_code ?: $employee->email,
+                $employee->name,
+                $employee->department?->name ?? '—',
+                '',
+                '',
+            ]);
+
+        return CsvFile::download(
+            'mau-import-quy-phep-'.$year.'.csv',
+            ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
+            $rows
+        );
+    }
+
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $year = $this->resolveYear($request);
+        [, $selectedType] = $this->resolveSelection($request);
+        $users = $this->activeUsersQuery($request)->get();
 
         $balances = $selectedType
             ? LeaveBalance::where('year', $year)
@@ -201,136 +204,200 @@ class BalanceController extends Controller
                 ->keyBy('user_id')
             : collect();
 
-        $departmentName = $request->filled('department_id')
-            ? (Department::find($request->integer('department_id'))?->name ?? '—')
-            : 'Tất cả';
+        $defaultEntitled = $selectedType
+            ? ($selectedType->isAnnual() ? 0.0 : (float) $selectedType->default_days)
+            : 0.0;
 
-        $rows = [];
-        $totals = ['entitled' => 0.0, 'carried' => 0.0, 'used' => 0.0, 'remaining' => 0.0];
-
-        foreach ($users as $employee) {
+        $rows = $users->map(function (User $employee) use ($balances, $defaultEntitled) {
             $balance = $balances->get($employee->id);
-            $entitled = $balance ? $balance->totalEntitled() : (float) ($selectedType?->default_days ?? 0);
-            $carried = (float) ($balance?->carried_over ?? 0);
-            $used = (float) ($balance?->used_days ?? 0);
-            $remaining = $balance ? $balance->remaining() : $entitled;
 
-            $totals['entitled'] += $entitled;
-            $totals['carried'] += $carried;
-            $totals['used'] += $used;
-            $totals['remaining'] += $remaining;
-
-            $rows[] = [
+            return [
                 $employee->employee_code ?: $employee->email,
                 $employee->name,
                 $employee->department?->name ?? '—',
-                $selectedType?->name ?? '—',
-                $entitled,
-                $carried,
-                $used,
-                $remaining,
-                $balance?->note ?? '',
+                round((float) ($balance?->entitled_days ?? $defaultEntitled), 1),
+                round((float) ($balance?->carried_over ?? 0), 1),
             ];
+        });
+
+        return CsvFile::download(
+            'quy-phep-'.$year.'-'.Str::slug($selectedType?->name ?? 'tat-ca').'.csv',
+            ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
+            $rows
+        );
+    }
+
+    public function importCsv(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        ], [
+            'file.required' => 'Vui lòng chọn tệp CSV quỹ phép.',
+            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.max' => 'Tệp tối đa 10MB.',
+        ]);
+
+        try {
+            $rows = CsvFile::read($request->file('file'));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
         }
 
-        $spreadsheet = new Spreadsheet;
-        $spreadsheet->getProperties()
-            ->setCreator('Everland Leave & OT')
-            ->setTitle('Quỹ phép năm '.$year);
+        $headerIndex = null;
 
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Quỹ phép');
-
-        $sheet->mergeCells('A1:F1');
-        $sheet->setCellValue('A1', 'QUỸ PHÉP NĂM '.$year);
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(15);
-        $sheet->getStyle('A1')->getFont()->getColor()->setARGB('FF1D4ED8');
-
-        $infoRows = [
-            ['Loại phép', $selectedType?->name ?? '—'],
-            ['Phòng ban', $departmentName],
-            ['Từ khoá', $request->filled('q') ? trim((string) $request->input('q')) : '—'],
-            ['Số nhân sự', $users->count()],
-            ['Xuất lúc', now()->format('d/m/Y H:i')],
-            ['Người xuất', $request->user()->name],
-        ];
-
-        $row = 3;
-        foreach ($infoRows as [$label, $value]) {
-            $sheet->setCellValue("A{$row}", $label);
-            $sheet->getStyle("A{$row}")->getFont()->setBold(true);
-            $sheet->setCellValue("B{$row}", $value);
-            $row++;
-        }
-
-        $row++;
-        $sheet->mergeCells("A{$row}:F{$row}");
-        $sheet->setCellValue("A{$row}", 'TỔNG QUAN');
-        $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(12);
-        $sheet->getStyle("A{$row}")->getFont()->getColor()->setARGB('FF1D4ED8');
-        $sheet->getStyle("A{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE7EEFF');
-        $row++;
-
-        foreach ([
-            ['Ngày được hưởng', round($totals['entitled'], 1)],
-            ['Đã sử dụng', round($totals['used'], 1)],
-            ['Còn lại', round($totals['remaining'], 1)],
-            ['Nhân sự đang hoạt động', $users->count()],
-        ] as [$label, $value]) {
-            $sheet->setCellValue("A{$row}", $label);
-            $sheet->getStyle("A{$row}")->getFont()->setBold(true);
-            $sheet->setCellValue("B{$row}", $value);
-            $row++;
-        }
-        $sheet->getStyle('B'.($row - 4).':B'.($row - 2))->getNumberFormat()->setFormatCode('0.0');
-
-        $row++;
-        $headers = ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Loại phép', 'Được hưởng', 'Chuyển năm', 'Đã dùng', 'Còn lại', 'Ghi chú'];
-        foreach ($headers as $index => $header) {
-            $cell = chr(65 + $index).$row;
-            $sheet->setCellValue($cell, $header);
-            $sheet->getStyle($cell)->getFont()->setBold(true);
-            $sheet->getStyle($cell)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFF2F5FB');
-        }
-
-        $headerRow = $row;
-        $row++;
-
-        foreach ($rows as $values) {
-            foreach ($values as $index => $value) {
-                $sheet->setCellValue(chr(65 + $index).$row, $value);
+        foreach ($rows as $index => $row) {
+            if (! CsvFile::isEmptyRow($row)) {
+                $headerIndex = $index;
+                break;
             }
-            $row++;
         }
 
-        $sheet->setCellValue("A{$row}", 'Tổng cộng');
-        $sheet->getStyle("A{$row}")->getFont()->setBold(true);
-        foreach (['E' => 'entitled', 'F' => 'carried', 'G' => 'used', 'H' => 'remaining'] as $column => $key) {
-            $sheet->setCellValue("{$column}{$row}", round($totals[$key], 1));
-            $sheet->getStyle("{$column}{$row}")->getFont()->setBold(true);
+        if ($headerIndex === null) {
+            return back()->with('error', 'Tệp không có dữ liệu.');
         }
-        $sheet->getStyle("E{$headerRow}:H{$row}")->getNumberFormat()->setFormatCode('0.0');
 
-        if ($row - 1 >= $headerRow) {
-            $sheet->setAutoFilter("A{$headerRow}:I".($row - 1));
+        $leaveType = LeaveType::annual();
+
+        if (! $leaveType || ! $leaveType->deduct_balance) {
+            return back()->with('error', 'Chưa cấu hình loại phép năm đang theo dõi quỹ phép.');
         }
-        $sheet->freezePane('A'.($headerRow + 1));
 
-        foreach (range('A', 'I') as $column) {
-            $sheet->getColumnDimension($column)->setWidth(18);
+        $columns = CsvFile::columns($rows[$headerIndex], [
+            'employee' => ['ma nhan vien', 'ma nv', 'ma so nhan vien', 'email', 'employee code', 'employee'],
+            'entitled' => ['duoc huong', 'ngay duoc huong', 'entitled'],
+            'seniority' => ['tham nien', 'ngay tham nien', 'chuyen nam', 'seniority'],
+        ]);
+
+        if (array_diff(['employee', 'entitled'], array_keys($columns))) {
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Mã nhân viên, Được hưởng. Hãy tải file mẫu để lấy đúng cấu trúc.');
         }
-        $sheet->getColumnDimension('A')->setWidth(20);
-        $sheet->getColumnDimension('B')->setWidth(26);
-        $sheet->getColumnDimension('C')->setWidth(26);
-        $sheet->getColumnDimension('D')->setWidth(22);
-        $sheet->getColumnDimension('I')->setWidth(32);
 
-        $filename = 'quy-phep-'.$year.'-'.Str::slug($selectedType?->name ?? 'tat-ca').'.xlsx';
-        $writer = new Xlsx($spreadsheet);
+        $defaultYear = $this->resolveYear($request);
+        $has = fn (string $field): bool => array_key_exists($field, $columns);
+        $cell = fn (array $row, string $field) => $has($field) ? ($row[$columns[$field]] ?? null) : null;
 
-        return response()->streamDownload(function () use ($writer) {
-            $writer->save('php://output');
-        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        $userLookup = [];
+
+        foreach (User::query()->get(['id', 'employee_code', 'email']) as $employee) {
+            foreach (array_filter([$employee->employee_code, $employee->email]) as $handle) {
+                $key = CsvFile::normalize($handle);
+
+                if ($key !== '') {
+                    $userLookup[$key] = $employee;
+                }
+            }
+        }
+
+        $errors = [];
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        foreach (array_slice($rows, $headerIndex + 1, null, true) as $index => $row) {
+            if (CsvFile::isEmptyRow($row)) {
+                continue;
+            }
+
+            $line = $index + 1;
+            $employeeKey = CsvFile::normalize((string) ($cell($row, 'employee') ?? ''));
+
+            if ($employeeKey === '' || ! isset($userLookup[$employeeKey])) {
+                $errors[] = "Dòng {$line}: không tìm thấy nhân sự \"".($cell($row, 'employee') ?? '').'".';
+                continue;
+            }
+
+            $entitledText = trim((string) ($cell($row, 'entitled') ?? ''));
+
+            // File mẫu liệt kê sẵn mọi nhân sự; dòng chưa điền số ngày được hưởng thì bỏ qua.
+            if ($entitledText === '') {
+                $skipped++;
+                continue;
+            }
+
+            $entitled = CsvFile::number($entitledText);
+            $year = $defaultYear;
+
+            if ($entitled === null || $entitled < 0 || $entitled > 60) {
+                $errors[] = "Dòng {$line}: số ngày được hưởng không hợp lệ (0–60).";
+                continue;
+            }
+
+            $balance = LeaveBalance::firstOrNew([
+                'user_id' => $userLookup[$employeeKey]->id,
+                'year' => $year,
+                'leave_type_id' => $leaveType->id,
+            ]);
+
+            $seniorityText = trim((string) ($cell($row, 'seniority') ?? ''));
+            $seniority = $seniorityText === '' ? (float) ($balance->carried_over ?? 0) : CsvFile::number($seniorityText);
+
+            if ($seniority === null || $seniority < 0 || $seniority > 60) {
+                $errors[] = "Dòng {$line}: số ngày thâm niên không hợp lệ (0–60).";
+                continue;
+            }
+
+            $wasNew = ! $balance->exists;
+
+            $balance->fill([
+                'entitled_days' => round($entitled, 1),
+                'carried_over' => round($seniority, 1),
+            ])->save();
+
+            $wasNew ? $created++ : $updated++;
+        }
+
+        AuditLogger::log('balance.import', 'balances', "Import quỹ phép CSV: {$created} tạo mới, {$updated} cập nhật, {$skipped} bỏ qua", null, [
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => count($errors),
+        ]);
+
+        $message = "Import quỹ phép: {$created} dòng tạo mới, {$updated} dòng cập nhật.";
+
+        if ($skipped > 0) {
+            $message .= " Bỏ qua {$skipped} dòng chưa điền Được hưởng.";
+        }
+
+        $redirect = back()->with($errors ? 'error' : 'success', $message);
+
+        return $errors ? $redirect->with('import_errors', $errors) : $redirect;
+    }
+
+    protected function resolveYear(Request $request): int
+    {
+        $currentYear = LeaveBalance::cycleYear();
+        $year = (int) $request->input('year', $currentYear);
+
+        return ($year < $currentYear - 3 || $year > $currentYear + 1) ? $currentYear : $year;
+    }
+
+    /**
+     * @return array{0: \Illuminate\Support\Collection<int, LeaveType>, 1: LeaveType|null}
+     */
+    protected function resolveSelection(Request $request): array
+    {
+        $leaveTypes = LeaveType::where('deduct_balance', true)->orderBy('id')->get();
+        $annual = $leaveTypes->firstWhere('id', LeaveType::annual()?->id) ?? $leaveTypes->first();
+        $leaveTypeId = (int) $request->input('leave_type_id', $annual?->id);
+
+        return [$leaveTypes, $leaveTypes->firstWhere('id', $leaveTypeId) ?? $annual];
+    }
+
+    protected function activeUsersQuery(Request $request)
+    {
+        return User::query()
+            ->where('status', 'active')
+            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $keyword = trim((string) $request->input('q'));
+                $q->where(fn ($w) => $w->where('name', 'like', "%{$keyword}%")
+                    ->orWhere('employee_code', 'like', "%{$keyword}%"));
+            })
+            ->with('department')
+            ->orderBy('name');
     }
 
     protected function daysText(float $days): string

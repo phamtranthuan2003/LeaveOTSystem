@@ -137,6 +137,39 @@ class MonthlyPersonalLeaveAccrualTest extends TestCase
         $this->assertSame('2027-03', $reset->last_accrual_month);
     }
 
+    public function test_annual_seniority_is_kept_when_the_new_cycle_starts_in_march(): void
+    {
+        $annual = LeaveType::create([
+            'code' => 'CL',
+            'name' => 'Phép năm',
+            'color' => '#2f6bff',
+            'default_days' => 12,
+            'deduct_balance' => true,
+            'requires_attachment' => false,
+            'is_paid' => true,
+            'active' => true,
+        ]);
+        $employee = $this->makeUser('seniority@test.vn');
+
+        LeaveBalance::create([
+            'user_id' => $employee->id,
+            'year' => 2026,
+            'leave_type_id' => $annual->id,
+            'entitled_days' => 12,
+            'used_days' => 5,
+            'carried_over' => 3,
+        ]);
+
+        Carbon::setTestNow(Carbon::create(2027, 3, 1, 0, 5));
+        $this->artisan('leave:accrue-personal')->assertSuccessful();
+
+        $reset = $this->balanceOf($employee, $annual, 2027);
+        $this->assertSame(1.0, (float) $reset->entitled_days);
+        $this->assertSame(3.0, (float) $reset->carried_over);
+        $this->assertSame(0.0, (float) $reset->used_days);
+        $this->assertSame(4.0, $reset->totalEntitled());
+    }
+
     /**
      * @return array{0: LeaveType, 1: LeaveType}
      */

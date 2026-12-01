@@ -141,6 +141,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/leave-types', [LeaveTypeController::class, 'index'])
             ->middleware('can:leavetype.view')->name('leave-types.index');
+        Route::get('/leave-types/export', [LeaveTypeController::class, 'exportCsv'])
+            ->middleware('can:leavetype.view')->name('leave-types.export');
+        Route::get('/leave-types/import-template', [LeaveTypeController::class, 'importTemplate'])
+            ->middleware('can:leavetype.create')->name('leave-types.import-template');
+        Route::post('/leave-types/import', [LeaveTypeController::class, 'importCsv'])
+            ->middleware('can:leavetype.create')->name('leave-types.import');
         Route::post('/leave-types', [LeaveTypeController::class, 'store'])
             ->middleware('can:leavetype.create')->name('leave-types.store');
         Route::put('/leave-types/{leaveType}', [LeaveTypeController::class, 'update'])
@@ -152,6 +158,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/holidays', [HolidayController::class, 'index'])
             ->middleware('can:holiday.view')->name('holidays.index');
+        Route::get('/holidays/export', [HolidayController::class, 'exportCsv'])
+            ->middleware('can:holiday.view')->name('holidays.export');
+        Route::get('/holidays/import-template', [HolidayController::class, 'importTemplate'])
+            ->middleware('can:holiday.create')->name('holidays.import-template');
+        Route::post('/holidays/import', [HolidayController::class, 'importCsv'])
+            ->middleware('can:holiday.create')->name('holidays.import');
         Route::post('/holidays', [HolidayController::class, 'store'])
             ->middleware('can:holiday.create')->name('holidays.store');
         Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])
@@ -161,8 +173,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/balances', [AdminBalanceController::class, 'index'])
             ->middleware('can:balance.view.all')->name('balances.index');
-        Route::get('/balances/export', [AdminBalanceController::class, 'export'])
-            ->middleware('can:balance.view.all')->name('balances.export');
+        Route::get('/balances/export-csv', [AdminBalanceController::class, 'exportCsv'])
+            ->middleware('can:balance.view.all')->name('balances.export-csv');
+        Route::get('/balances/import-template', [AdminBalanceController::class, 'importTemplate'])
+            ->middleware('can:balance.update')->name('balances.import-template');
+        Route::post('/balances/import', [AdminBalanceController::class, 'importCsv'])
+            ->middleware('can:balance.update')->name('balances.import');
         Route::post('/balances/{user}', [AdminBalanceController::class, 'update'])
             ->middleware('can:balance.update')->name('balances.update');
         Route::post('/balances/{user}/adjust', [AdminBalanceController::class, 'adjust'])
@@ -170,6 +186,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/roles', [RoleController::class, 'index'])
             ->middleware('can:role.view')->name('roles.index');
+        Route::get('/roles/export', [RoleController::class, 'exportCsv'])
+            ->middleware('can:role.view')->name('roles.export');
+        Route::get('/roles/import-template', [RoleController::class, 'importTemplate'])
+            ->middleware('can:role.create')->name('roles.import-template');
+        Route::post('/roles/import', [RoleController::class, 'importCsv'])
+            ->middleware('can:role.create')->name('roles.import');
         Route::post('/roles', [RoleController::class, 'store'])
             ->middleware('can:role.create')->name('roles.store');
         Route::put('/roles/{role}', [RoleController::class, 'update'])

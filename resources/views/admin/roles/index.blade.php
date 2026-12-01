@@ -4,7 +4,17 @@
 @section('subtitle', 'Quản lý vai trò và bộ quyền chi tiết của từng vai trò')
 
 @section('actions')
+    @can('role.view')
+        <a href="{{ route('admin.roles.export') }}" class="btn btn-outline btn-sm">
+            <svg class="icon"><use href="#i-download"></use></svg>
+            Xuất CSV
+        </a>
+    @endcan
     @can('role.create')
+        <button type="button" class="btn btn-outline btn-sm" data-modal-open="#role-import">
+            <svg class="icon"><use href="#i-file"></use></svg>
+            Import CSV
+        </button>
         <button type="button" class="btn btn-primary btn-sm" data-modal-open="#role-create">
             <svg class="icon"><use href="#i-plus"></use></svg>
             Thêm vai trò
@@ -306,4 +316,15 @@
             </form>
         </div>
     </div>
+
+    @can('role.create')
+        @include('admin.partials.import-modal', [
+            'modalId' => 'role-import',
+            'action' => route('admin.roles.import'),
+            'title' => 'Import vai trò & quyền từ CSV',
+            'subtitle' => 'Thêm mới hoặc cập nhật quyền của vai trò theo mã',
+            'templateUrl' => route('admin.roles.import-template'),
+            'hint' => '<p>Cột bắt buộc: <b>Vai trò</b> (tên) hoặc <b>Mã vai trò</b>. Cột tuỳ chọn: Mô tả, Quyền — nhiều mã quyền phân tách bằng dấu <b>;</b> (vd: <code>leave.view.own;balance.view.own</code>).</p><p class="mt-8">Vai trò Quản trị hệ thống luôn có toàn quyền và được bỏ qua khi import. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+        ])
+    @endcan
 @endsection

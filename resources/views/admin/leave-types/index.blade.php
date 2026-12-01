@@ -3,6 +3,21 @@
 @section('title', 'Loại nghỉ phép')
 @section('subtitle', 'Danh mục loại nghỉ, số ngày mặc định và quy tắc trừ quỹ phép')
 
+@section('actions')
+    @can('leavetype.view')
+        <a href="{{ route('admin.leave-types.export') }}" class="btn btn-outline btn-sm">
+            <svg class="icon"><use href="#i-download"></use></svg>
+            Xuất CSV
+        </a>
+    @endcan
+    @can('leavetype.create')
+        <button type="button" class="btn btn-outline btn-sm" data-modal-open="#leavetype-import">
+            <svg class="icon"><use href="#i-file"></use></svg>
+            Import CSV
+        </button>
+    @endcan
+@endsection
+
 @section('content')
     <div class="grid grid-2-1">
         <div class="card">
@@ -195,4 +210,15 @@
         </div>
         @endif
     </div>
+
+    @can('leavetype.create')
+        @include('admin.partials.import-modal', [
+            'modalId' => 'leavetype-import',
+            'action' => route('admin.leave-types.import'),
+            'title' => 'Import loại nghỉ từ CSV',
+            'subtitle' => 'Thêm mới hoặc cập nhật loại nghỉ theo mã',
+            'templateUrl' => route('admin.leave-types.import-template'),
+            'hint' => '<p>Cột bắt buộc: <b>Mã</b>, <b>Tên loại nghỉ</b>. Cột tuỳ chọn: Nhóm, Màu (#RRGGBB), Số ngày mặc định, Trừ quỹ, Yêu cầu tệp, Có lương, Mô tả, Trạng thái.</p><p class="mt-8">Dòng có mã đã tồn tại sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+        ])
+    @endcan
 @endsection

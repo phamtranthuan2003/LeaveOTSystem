@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Services\AuditLogger;
+use App\Support\CsvFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class HolidayController extends Controller
 {
@@ -56,6 +58,120 @@ class HolidayController extends Controller
         AuditLogger::log('holiday.delete', 'holidays', "Xoá ngày lễ {$name}");
 
         return back()->with('success', "Đã xoá ngày lễ {$name}.");
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $rows = Holiday::orderBy('holiday_date')->get()->map(fn (Holiday $holiday) => [
+            $holiday->holiday_date->format('d/m/Y'),
+            $holiday->name,
+            (string) ($holiday->description ?? ''),
+        ]);
+
+        return CsvFile::download(
+            'ngay-le-'.now()->format('Ymd-His').'.csv',
+            ['Ngày', 'Tên ngày lễ', 'Ghi chú'],
+            $rows
+        );
+    }
+
+    public function importTemplate(): StreamedResponse
+    {
+        return CsvFile::download(
+            'mau-ngay-le.csv',
+            ['Ngày', 'Tên ngày lễ', 'Ghi chú'],
+            [['02/09/'.now()->year, 'Quốc khánh', 'Ghi chú ngày lễ']]
+        );
+    }
+
+    public function importCsv(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        ], [
+            'file.required' => 'Vui lòng chọn tệp CSV ngày lễ.',
+            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.max' => 'Tệp tối đa 10MB.',
+        ]);
+
+        try {
+            $rows = CsvFile::read($request->file('file'));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+        }
+
+        $headerIndex = null;
+
+        foreach ($rows as $index => $row) {
+            if (! CsvFile::isEmptyRow($row)) {
+                $headerIndex = $index;
+                break;
+            }
+        }
+
+        if ($headerIndex === null) {
+            return back()->with('error', 'Tệp không có dữ liệu.');
+        }
+
+        $columns = CsvFile::columns($rows[$headerIndex], [
+            'date' => ['ngay', 'ngay le', 'holiday date', 'date'],
+            'name' => ['ten ngay le', 'ten', 'holiday', 'name'],
+            'description' => ['ghi chu', 'mo ta', 'description'],
+        ]);
+
+        if (array_diff(['date', 'name'], array_keys($columns))) {
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Ngày, Tên ngày lễ. Hãy xuất CSV từ hệ thống để lấy đúng mẫu.');
+        }
+
+        $hasDescription = array_key_exists('description', $columns);
+        $errors = [];
+        $created = 0;
+        $updated = 0;
+
+        foreach (array_slice($rows, $headerIndex + 1, null, true) as $index => $row) {
+            if (CsvFile::isEmptyRow($row)) {
+                continue;
+            }
+
+            $line = $index + 1;
+            $date = CsvFile::date($row[$columns['date']] ?? null);
+            $name = trim((string) ($row[$columns['name']] ?? ''));
+
+            if ($date === null) {
+                $errors[] = "Dòng {$line}: ngày không hợp lệ (dd/mm/yyyy).";
+                continue;
+            }
+
+            if ($name === '' || mb_strlen($name) > 255) {
+                $errors[] = "Dòng {$line}: tên ngày lễ không hợp lệ.";
+                continue;
+            }
+
+            $description = $hasDescription ? ((string) ($row[$columns['description']] ?? '') ?: null) : null;
+
+            $holiday = Holiday::whereDate('holiday_date', $date->toDateString())->first()
+                ?? new Holiday(['holiday_date' => $date->toDateString()]);
+            $wasNew = ! $holiday->exists;
+
+            $holiday->fill([
+                'name' => $name,
+                'description' => $hasDescription ? $description : $holiday->description,
+            ])->save();
+
+            $wasNew ? $created++ : $updated++;
+        }
+
+        AuditLogger::log('holiday.import', 'holidays', "Import ngày lễ CSV: {$created} tạo mới, {$updated} cập nhật", null, [
+            'created' => $created,
+            'updated' => $updated,
+            'errors' => count($errors),
+        ]);
+
+        $redirect = back()->with($errors ? 'error' : 'success', "Import ngày lễ: {$created} dòng tạo mới, {$updated} dòng cập nhật.");
+
+        return $errors ? $redirect->with('import_errors', $errors) : $redirect;
     }
 
     protected function validated(Request $request, ?Holiday $holiday = null): array

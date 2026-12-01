@@ -66,7 +66,16 @@ class BalanceService
         $carried = 0.0;
         $isAnnual = $this->annualType()?->id === $type->id;
 
-        if ($carryOver && ! $isAnnual) {
+        if ($isAnnual) {
+            // Thâm niên giữ nguyên qua kỳ phép mới (tháng 3), chỉ ngày được hưởng reset.
+            $previous = LeaveBalance::where([
+                'user_id' => $user->id,
+                'year' => $year - 1,
+                'leave_type_id' => $type->id,
+            ])->first();
+
+            $carried = (float) ($previous?->carried_over ?? 0);
+        } elseif ($carryOver) {
             $previous = LeaveBalance::where([
                 'user_id' => $user->id,
                 'year' => $year - 1,
@@ -85,7 +94,7 @@ class BalanceService
             'entitled_days' => $this->entitlementFor($type),
             'used_days' => 0,
             'carried_over' => $carried,
-            'note' => $carried > 0 ? 'Chuyển từ năm '.($year - 1) : null,
+            'note' => ! $isAnnual && $carried > 0 ? 'Chuyển từ năm '.($year - 1) : null,
         ]);
     }
 
@@ -147,18 +156,7 @@ class BalanceService
     public function adjust(User $user, LeaveType $type, int $year, float $days): ?array
     {
         return DB::transaction(function () use ($user, $type, $year, $days) {
-            $balance = LeaveBalance::firstOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'year' => $year,
-                    'leave_type_id' => $type->id,
-                ],
-                [
-                    'entitled_days' => $this->entitlementFor($type),
-                    'used_days' => 0,
-                    'carried_over' => 0,
-                ]
-            );
+            $balance = $this->firstOrCreateBalance($user, $type, $year);
 
             $balance = LeaveBalance::whereKey($balance->id)->lockForUpdate()->first();
             $before = (float) $balance->entitled_days;

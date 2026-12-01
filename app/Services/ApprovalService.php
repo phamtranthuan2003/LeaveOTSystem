@@ -708,17 +708,12 @@ class ApprovalService
             return;
         }
 
-        $balance = LeaveBalance::firstOrCreate(
-            [
-                'user_id' => $requestable->user_id,
-                'year' => LeaveBalance::yearFor($leaveType, $requestable->start_date),
-                'leave_type_id' => $requestable->leave_type_id,
-            ],
-            [
-                'entitled_days' => $leaveType->isAnnual() ? 0 : $leaveType->default_days,
-                'used_days' => 0,
-                'carried_over' => 0,
-            ]
+        $year = LeaveBalance::yearFor($leaveType, $requestable->start_date);
+
+        $balance = app(BalanceService::class)->firstOrCreateBalance(
+            $requestable->user,
+            $leaveType,
+            $year
         );
 
         $balance = LeaveBalance::whereKey($balance->id)->lockForUpdate()->first();
