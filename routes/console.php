@@ -12,3 +12,8 @@ Schedule::command('leave:accrue-personal')
     ->dailyAt('00:05')
     ->timezone(config('app.timezone'))
     ->withoutOverlapping();
+
+Schedule::command('leave:refill-forgot-attendance')
+    ->dailyAt('00:10')
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping();

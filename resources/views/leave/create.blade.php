@@ -63,6 +63,7 @@
                                             data-remaining="{{ $remaining }}"
                                             data-entitled="{{ $entitled }}"
                                             data-used="{{ $balance?->used_days ?? 0 }}"
+                                            data-forgot-credits="{{ (int) $user->forgot_attendance_credits }}"
                                             @selected((string) old('leave_type_id', $leave->leave_type_id ?? '') === (string) $type->id)>
                                         {{ $type->name }}
                                     </option>
@@ -97,6 +98,15 @@
                                 <option value="both" @selected(old('attendance_side', $leave->attendance_side ?? '') === 'both')>Quên cả vào và ra</option>
                             </select>
                             @error('attendance_side')<span class="error-text">{{ $message }}</span>@enderror
+                            <span class="help">
+                                @if ($isEdit && $leave->leaveType?->category === 'forgot_attendance')
+                                    Đơn quên chấm công này đã dùng 1 lượt của tháng {{ now()->format('m/Y') }}.
+                                @elseif ($user->forgot_attendance_credits >= 1)
+                                    Bạn còn 1 lượt quên chấm công trong tháng {{ now()->format('m/Y') }}. Đầu tháng hệ thống giữ nguyên 1 lượt, hoặc cộng thêm 1 nếu đang 0 (không bao giờ quá 1).
+                                @else
+                                    <span style="color: var(--danger, #dc2626)">Bạn đã dùng hết lượt quên chấm công của tháng {{ now()->format('m/Y') }}.</span>
+                                @endif
+                            </span>
                         </div>
 
                         <div class="field" id="field-destination" style="display:none">
@@ -239,7 +249,7 @@
                             </div>
                             <div class="progress mt-12"><span id="bp-bar" style="width: 0%"></span></div>
                             <div class="flex justify-between mt-8 text-xs muted">
-                                <span>Đã dùng <b id="bp-used" style="color: var(--ink)">0</b> ngày</span>
+                                <span>Đã dùng <b id="bp-used" style="color: var(--ink)">0</b> <span id="bp-used-unit">ngày</span></span>
                                 <span id="bp-note">—</span>
                             </div>
                         </div>
@@ -320,6 +330,7 @@
             var remainingEl = document.getElementById('bp-remaining');
             var entitledEl = document.getElementById('bp-entitled');
             var usedEl = document.getElementById('bp-used');
+            var usedUnitEl = document.getElementById('bp-used-unit');
             var barEl = document.getElementById('bp-bar');
             var noteEl = document.getElementById('bp-note');
             var balanceNote = document.getElementById('balance-note');
@@ -497,13 +508,17 @@
                 }
 
                 if (balanceTitle) {
-                    balanceTitle.textContent = isLeave ? 'Quỹ phép khả dụng' : 'Ảnh hưởng quỹ phép';
+                    balanceTitle.textContent = isForgot
+                        ? 'Lượt quên chấm công'
+                        : (isLeave ? 'Quỹ phép khả dụng' : 'Ảnh hưởng quỹ phép');
                 }
 
                 if (balanceNote) {
-                    balanceNote.textContent = isLeave
-                        ? 'Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.'
-                        : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.';
+                    balanceNote.textContent = isForgot
+                        ? 'Mỗi nhân sự được 1 lượt quên chấm công mỗi tháng. Đầu tháng hệ thống giữ nguyên nếu đang có 1 lượt hoặc cộng thêm 1 nếu đang 0 — không bao giờ vượt quá 1 lượt.'
+                        : (isLeave
+                            ? 'Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.'
+                            : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.');
                 }
 
                 if (typeHelp && typeSelect.value) {
@@ -525,6 +540,7 @@
                     remainingEl.textContent = '—';
                     entitledEl.textContent = '—';
                     usedEl.textContent = '0';
+                    usedUnitEl.textContent = 'ngày';
                     barEl.style.width = '0%';
                     noteEl.textContent = '—';
                     typeLabel.textContent = 'Chọn loại đơn';
@@ -533,6 +549,7 @@
                 }
 
                 var deduct = option.dataset.deduct === '1';
+                var category = option.dataset.category || 'leave';
                 var remaining = parseFloat(option.dataset.remaining || 0);
                 var entitled = parseFloat(option.dataset.entitled || 0);
                 var used = parseFloat(option.dataset.used || 0);
@@ -542,12 +559,23 @@
                 usedEl.textContent = fmt(used);
                 barEl.style.background = color;
 
-                if (deduct) {
+                if (category === 'forgot_attendance') {
+                    var credits = parseInt(option.dataset.forgotCredits || '0', 10);
+                    var hasCredit = credits >= 1;
+                    remainingEl.textContent = (hasCredit ? 1 : 0) + ' lượt';
+                    entitledEl.textContent = '1 lượt / tháng';
+                    usedEl.textContent = hasCredit ? '0' : '1';
+                    usedUnitEl.textContent = 'lượt';
+                    noteEl.textContent = 'Tháng {{ now()->format('m/Y') }}';
+                    barEl.style.width = hasCredit ? '0%' : '100%';
+                } else if (deduct) {
+                    usedUnitEl.textContent = 'ngày';
                     remainingEl.textContent = fmt(remaining) + ' ngày';
                     entitledEl.textContent = fmt(entitled) + ' ngày';
                     noteEl.textContent = 'Quỹ phép năm {{ $year }}';
                     barEl.style.width = (entitled > 0 ? Math.min(100, (used / entitled) * 100) : 0) + '%';
                 } else {
+                    usedUnitEl.textContent = 'ngày';
                     remainingEl.textContent = 'Không trừ quỹ';
                     entitledEl.textContent = 'Không giới hạn';
                     noteEl.textContent = 'Loại đơn không trừ quỹ phép';

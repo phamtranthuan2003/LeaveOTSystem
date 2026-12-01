@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DepartmentController extends Controller
 {
@@ -34,6 +35,62 @@ class DepartmentController extends Controller
         $unassigned = User::active()->whereNull('department_id')->count();
 
         return view('admin.departments.index', compact('departments', 'tree', 'stats', 'unassigned'));
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $departments = Department::with(['parent', 'manager'])
+            ->withCount('users')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        $rows = $this->buildTree(
+            $departments->groupBy(fn (Department $department) => $department->parent_id ?? 'root'),
+            'root',
+            0
+        );
+
+        $filename = 'co-cau-phong-ban-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($rows) {
+            $handle = fopen('php://output', 'w');
+
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, [
+                'Mã phòng ban', 'Tên phòng ban', 'Cấp', 'Phòng ban cấp trên',
+                'Quản lý', 'Số nhân sự', 'Thứ tự', 'Trạng thái', 'Mô tả',
+            ]);
+
+            foreach ($rows as $node) {
+                $department = $node['department'];
+
+                fputcsv($handle, [
+                    $this->csvCell($department->code),
+                    $this->csvCell($department->name),
+                    (int) $department->level,
+                    $this->csvCell($department->parent?->name),
+                    $this->csvCell($department->manager?->name),
+                    (int) $department->users_count,
+                    (int) $department->sort_order,
+                    $department->active ? 'Đang hoạt động' : 'Ngưng hoạt động',
+                    $this->csvCell($department->description),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    protected function csvCell(?string $value): string
+    {
+        $value = (string) $value;
+
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 
     public function create(): View

@@ -4,6 +4,12 @@
 @section('subtitle', 'Danh sách tài khoản, vai trò và cấp bậc quản lý trong tổ chức')
 
 @section('actions')
+    @can('user.view')
+        <a href="{{ route('admin.users.export', request()->only(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm">
+            <svg class="icon"><use href="#i-download"></use></svg>
+            Xuất CSV
+        </a>
+    @endcan
     @can('user.create')
         <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-import">
             <svg class="icon"><use href="#i-file"></use></svg>

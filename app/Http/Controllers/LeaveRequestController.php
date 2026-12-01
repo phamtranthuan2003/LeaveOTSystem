@@ -208,6 +208,14 @@ class LeaveRequestController extends Controller
             }
         }
 
+        $isForgot = $leaveType->category === LeaveType::CATEGORY_FORGOT_ATTENDANCE;
+
+        if ($isForgot && ! $user->consumeForgotAttendanceCredit()) {
+            return back()->withInput()->withErrors([
+                'leave_type_id' => 'Bạn đã dùng lượt quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 lượt.',
+            ]);
+        }
+
         $code = LeaveRequest::nextCode();
         $attachmentPath = null;
 
@@ -228,6 +236,10 @@ class LeaveRequestController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
+            if ($isForgot) {
+                $user->restoreForgotAttendanceCredit();
+            }
+
             return back()->withInput()->withErrors(['leave_type_id' => 'Không thể tạo đơn. Vui lòng thử lại.']);
         }
 
@@ -238,6 +250,10 @@ class LeaveRequestController extends Controller
                 @unlink(public_path($attachmentPath));
             }
             $leave->delete();
+
+            if ($isForgot) {
+                $user->restoreForgotAttendanceCredit();
+            }
 
             return back()->withInput()->withErrors(['approval' => $e->getMessage()]);
         }

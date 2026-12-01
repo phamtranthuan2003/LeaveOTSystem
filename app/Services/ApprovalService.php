@@ -8,6 +8,7 @@ use App\Models\AppNotification;
 use App\Models\Approval;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
+use App\Models\LeaveType;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -331,6 +332,10 @@ class ApprovalService
 
             $this->refundLeaveBalance($requestable);
 
+            if ($this->isForgotAttendanceRequest($requestable)) {
+                $this->restoreForgotAttendanceCredit($requestable);
+            }
+
             $this->notify(
                 $requestable->user,
                 'Đơn bị từ chối',
@@ -616,6 +621,10 @@ class ApprovalService
 
             $this->refundLeaveBalance($requestable);
 
+            if ($this->isForgotAttendanceRequest($requestable)) {
+                $this->restoreForgotAttendanceCredit($requestable);
+            }
+
             $requestable->approvals()->where('status', 'pending')->update(['status' => 'skipped']);
             $requestable->update(['status' => 'cancelled', 'decided_at' => now()]);
 
@@ -641,6 +650,10 @@ class ApprovalService
     public function deleteLeaveRequest(LeaveRequest $leave): void
     {
         DB::transaction(function () use ($leave) {
+            if ($leave->status !== 'approved' && $this->isForgotAttendanceRequest($leave)) {
+                $this->restoreForgotAttendanceCredit($leave);
+            }
+
             $this->refundLeaveBalance($leave);
 
             $leave->approvals()->delete();
@@ -655,6 +668,7 @@ class ApprovalService
     {
         DB::transaction(function () use ($leave, $attributes, $totalDays) {
             $leave = LeaveRequest::whereKey($leave->id)->lockForUpdate()->firstOrFail();
+            $wasForgot = $leave->leaveType?->category === LeaveType::CATEGORY_FORGOT_ATTENDANCE;
 
             $this->refundLeaveBalance($leave);
 
@@ -662,6 +676,16 @@ class ApprovalService
             $leave->total_days = $totalDays;
             $leave->save();
             $leave->unsetRelation('leaveType');
+
+            $isForgot = $leave->leaveType?->category === LeaveType::CATEGORY_FORGOT_ATTENDANCE;
+
+            if ($isForgot && ! $wasForgot) {
+                if (! $leave->user->consumeForgotAttendanceCredit()) {
+                    throw new \RuntimeException('Bạn đã dùng lượt quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 lượt.');
+                }
+            } elseif ($wasForgot && ! $isForgot) {
+                $this->restoreForgotAttendanceCredit($leave);
+            }
 
             $this->deductLeaveBalance($leave, true);
 
@@ -732,6 +756,24 @@ class ApprovalService
         }
 
         $requestable->update(['balance_deducted' => false]);
+    }
+
+    /**
+     * Trả lại lượt quên chấm công (tối đa 1) khi đơn bị từ chối, huỷ hoặc xoá khi chưa duyệt xong.
+     */
+    protected function restoreForgotAttendanceCredit(Model $requestable): void
+    {
+        if (! $requestable instanceof LeaveRequest) {
+            return;
+        }
+
+        User::find($requestable->user_id)?->restoreForgotAttendanceCredit();
+    }
+
+    protected function isForgotAttendanceRequest(Model $requestable): bool
+    {
+        return $requestable instanceof LeaveRequest
+            && $requestable->leaveType?->category === LeaveType::CATEGORY_FORGOT_ATTENDANCE;
     }
 
     /**

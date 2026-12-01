@@ -4,6 +4,10 @@
 @section('subtitle', 'Cơ cấu tổ chức theo cấp: Tập đoàn → Khối/Ban → Phòng → Nhóm')
 
 @section('actions')
+    <a href="{{ route('admin.departments.export') }}" class="btn btn-outline btn-sm">
+        <svg class="icon"><use href="#i-download"></use></svg>
+        Xuất CSV
+    </a>
     @can('department.create')
         <a href="{{ route('admin.departments.create') }}" class="btn btn-primary btn-sm">
             <svg class="icon"><use href="#i-plus"></use></svg>

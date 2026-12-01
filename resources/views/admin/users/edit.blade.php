@@ -56,6 +56,7 @@
                 <div class="card-body">
                     <div class="note-box">
                         Thay đổi <b>Quản lý trực tiếp</b> sẽ ảnh hưởng tới chuỗi duyệt thác nước của các đơn mới. Các đơn đang xử lý vẫn giữ chuỗi duyệt ban đầu.
+                        Quản lý trực tiếp phải là nhân sự cùng phòng ban và có thể quản lý nhiều nhân sự.
                     </div>
                     @can('user.toggle')
                         <form method="POST" action="{{ route('admin.users.toggle', $user) }}" class="mt-16"
@@ -121,14 +122,24 @@
                             </div>
                             <div class="field">
                                 <label for="manager_id">Quản lý trực tiếp</label>
-                                <select id="manager_id" name="manager_id" class="select @error('manager_id') is-invalid @enderror" data-searchable data-search-placeholder="Tìm quản lý theo tên…">
-                                    <option value="">— Không có —</option>
-                                    @foreach ($managers as $manager)
-                                        <option value="{{ $manager->id }}" @selected((string) old('manager_id', $user->manager_id) === (string) $manager->id)>
-                                            {{ $manager->name }}{{ $manager->position ? ' · ' . $manager->position : '' }}
-                                        </option>
-                                    @endforeach
+                                @php
+                                    $selectedManagerId = old('manager_id', $user->manager_id);
+                                    $selectedManager = $selectedManagerId
+                                        ? collect($managerPool)->firstWhere('id', (int) $selectedManagerId)
+                                        : null;
+                                    $managerFallbackLabel = $user->manager
+                                        ? $user->manager->name . ($user->manager->position ? ' · ' . $user->manager->position : '')
+                                        : 'Quản lý đã chọn';
+                                @endphp
+                                <select id="manager_id" name="manager_id" class="select @error('manager_id') is-invalid @enderror"
+                                        data-searchable data-search-placeholder="Tìm quản lý trong phòng ban…"
+                                        data-manager-scope="department_id" data-manager-pool='@json($managerPool)'>
+                                    <option value="">— Chọn phòng ban trước —</option>
+                                    @if ($selectedManagerId)
+                                        <option value="{{ $selectedManagerId }}" selected>{{ $selectedManager['label'] ?? $managerFallbackLabel }}</option>
+                                    @endif
                                 </select>
+                                <span class="text-xs muted">Chỉ chọn được nhân sự cùng phòng ban.</span>
                                 @error('manager_id')<span class="error-text">{{ $message }}</span>@enderror
                             </div>
                             <div class="field">

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\BalanceService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -33,11 +34,7 @@ class UserController extends Controller
     {
         $actor = $request->user();
 
-        $base = User::query();
-
-        if (! $actor->isRole('admin')) {
-            $base->whereHas('role', fn ($q) => $q->where('slug', '!=', 'admin'));
-        }
+        $base = $this->staffScope($actor);
 
         $stats = [
             'total' => (clone $base)->count(),
@@ -45,20 +42,8 @@ class UserController extends Controller
             'inactive' => (clone $base)->where('status', 'inactive')->count(),
         ];
 
-        $users = (clone $base)
+        $users = $this->applyStaffFilters(clone $base, $request)
             ->with(['role', 'department', 'manager'])
-            ->when($request->filled('q'), function ($q) use ($request) {
-                $keyword = trim((string) $request->input('q'));
-                $q->where(function ($w) use ($keyword) {
-                    $w->where('name', 'like', "%{$keyword}%")
-                        ->orWhere('email', 'like', "%{$keyword}%")
-                        ->orWhere('employee_code', 'like', "%{$keyword}%")
-                        ->orWhere('phone', 'like', "%{$keyword}%");
-                });
-            })
-            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
-            ->when($request->filled('role_id'), fn ($q) => $q->where('role_id', $request->integer('role_id')))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->orderBy('name')
             ->paginate(12)
             ->withQueryString();
@@ -70,16 +55,92 @@ class UserController extends Controller
         return view('admin.users.index', compact('actor', 'users', 'stats', 'departments', 'roles', 'allRoles'));
     }
 
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $users = $this->applyStaffFilters($this->staffScope($request->user()), $request)
+            ->with(['role', 'department', 'manager'])
+            ->orderBy('name')
+            ->get();
+
+        $filename = 'nhan-su-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($users) {
+            $handle = fopen('php://output', 'w');
+
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, [
+                'Mã nhân viên', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò',
+                'Phòng ban', 'Quản lý trực tiếp', 'Chức danh', 'Ngày vào làm', 'Trạng thái',
+            ]);
+
+            foreach ($users as $user) {
+                fputcsv($handle, [
+                    $this->csvCell($user->employee_code),
+                    $this->csvCell($user->name),
+                    $this->csvCell($user->email),
+                    $this->csvCell($user->phone),
+                    $this->csvCell($user->role?->name),
+                    $this->csvCell($user->department?->name),
+                    $this->csvCell($user->manager?->name),
+                    $this->csvCell($user->position),
+                    $user->join_date?->format('d/m/Y'),
+                    $user->status === 'active' ? 'Đang hoạt động' : 'Đã khoá',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    protected function staffScope(User $actor): Builder
+    {
+        $query = User::query();
+
+        if (! $actor->isRole('admin')) {
+            $query->whereHas('role', fn ($q) => $q->where('slug', '!=', 'admin'));
+        }
+
+        return $query;
+    }
+
+    protected function applyStaffFilters(Builder $query, Request $request): Builder
+    {
+        return $query
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $keyword = trim((string) $request->input('q'));
+                $q->where(function ($w) use ($keyword) {
+                    $w->where('name', 'like', "%{$keyword}%")
+                        ->orWhere('email', 'like', "%{$keyword}%")
+                        ->orWhere('employee_code', 'like', "%{$keyword}%")
+                        ->orWhere('phone', 'like', "%{$keyword}%");
+                });
+            })
+            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
+            ->when($request->filled('role_id'), fn ($q) => $q->where('role_id', $request->integer('role_id')))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')));
+    }
+
+    protected function csvCell(?string $value): string
+    {
+        $value = (string) $value;
+
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
+    }
+
     public function create(Request $request): View
     {
         $actor = $request->user();
         $roles = $this->assignableRoles($actor);
         $departments = Department::where('active', true)->orderBy('name')->get();
-        $managers = $this->managerOptions();
+        $managerPool = $this->managerPool();
         $nextCode = $this->nextEmployeeCode();
         $defaultRoleId = ($roles->firstWhere('slug', 'employee') ?? $roles->first(fn (Role $role) => $role->slug !== 'admin'))?->id;
 
-        return view('admin.users.create', compact('actor', 'roles', 'departments', 'managers', 'nextCode', 'defaultRoleId'));
+        return view('admin.users.create', compact('actor', 'roles', 'departments', 'managerPool', 'nextCode', 'defaultRoleId'));
     }
 
     public function store(Request $request, BalanceService $balances): RedirectResponse
@@ -106,6 +167,10 @@ class UserController extends Controller
         ]);
 
         $data['employee_code'] = ($data['employee_code'] ?? null) ?: $this->nextEmployeeCode();
+
+        if ($error = $this->managerDepartmentError($data['manager_id'] ?? null, $data['department_id'] ?? null)) {
+            return back()->withInput()->withErrors(['manager_id' => $error]);
+        }
 
         $user = User::create($data);
         $balances->ensureForUser($user, now()->year);
@@ -439,14 +504,9 @@ class UserController extends Controller
 
         $roles = $this->assignableRoles($actor);
         $departments = Department::orderBy('name')->get();
+        $managerPool = $this->managerPool($user);
 
-        $managers = User::active()
-            ->where('id', '!=', $user->id)
-            ->whereNotIn('id', $user->teamIds())
-            ->orderBy('name')
-            ->get();
-
-        return view('admin.users.edit', compact('actor', 'user', 'roles', 'departments', 'managers'));
+        return view('admin.users.edit', compact('actor', 'user', 'roles', 'departments', 'managerPool'));
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -484,6 +544,14 @@ class UserController extends Controller
             if ((int) $data['manager_id'] === $user->id || in_array((int) $data['manager_id'], $user->teamIds(), true)) {
                 return back()->withInput()->withErrors(['manager_id' => 'Người quản lý không hợp lệ (gây vòng lặp cấp bậc).']);
             }
+        }
+
+        $managerOrDepartmentChanged = (int) ($data['manager_id'] ?? 0) !== (int) $user->manager_id
+            || (int) ($data['department_id'] ?? 0) !== (int) $user->department_id;
+
+        if ($managerOrDepartmentChanged
+            && ($error = $this->managerDepartmentError($data['manager_id'] ?? null, $data['department_id'] ?? null))) {
+            return back()->withInput()->withErrors(['manager_id' => $error]);
         }
 
         if (empty($data['password'])) {
@@ -770,11 +838,43 @@ class UserController extends Controller
         return null;
     }
 
-    protected function managerOptions(): Collection
+    protected function managerPool(?User $excluded = null): array
     {
-        return User::active()
-            ->orderBy('name')
-            ->get();
+        $query = User::active()->orderBy('name');
+
+        if ($excluded) {
+            $query->where('id', '!=', $excluded->id)
+                ->whereNotIn('id', $excluded->teamIds());
+        }
+
+        return $query->get()->map(fn (User $user) => [
+            'id' => $user->id,
+            'department_id' => $user->department_id,
+            'label' => $user->name.($user->position ? ' · '.$user->position : ''),
+        ])->values()->all();
+    }
+
+    protected function managerDepartmentError($managerId, $departmentId): ?string
+    {
+        if (empty($managerId)) {
+            return null;
+        }
+
+        if (empty($departmentId)) {
+            return 'Vui lòng chọn phòng ban trước khi chọn quản lý trực tiếp.';
+        }
+
+        $manager = User::find($managerId);
+
+        if (! $manager || $manager->status !== 'active') {
+            return 'Quản lý trực tiếp phải là nhân sự đang hoạt động.';
+        }
+
+        if ((int) $manager->department_id !== (int) $departmentId) {
+            return 'Quản lý trực tiếp phải là người cùng phòng ban.';
+        }
+
+        return null;
     }
 
     protected function nextEmployeeCode(): string

@@ -36,6 +36,7 @@
         initSorting(root);
         initRangeHints(root);
         initSearchableSelects(root);
+        initDepartmentManagerFilter(root);
         initAutoSubmit(root);
         restoreSidebarScroll();
     }
@@ -621,10 +622,11 @@
             if (select.dataset.comboReady === "1") return;
             select.dataset.comboReady = "1";
 
-            const all = $$("option", select).map((option) => ({
+            const readOptions = () => $$("option", select).map((option) => ({
                 value: option.value,
                 label: option.textContent.trim(),
             }));
+            let all = readOptions();
             const placeholder = select.dataset.searchPlaceholder || "Tìm theo tên…";
             const emptyLabel = (all.find((option) => option.value === "") || {}).label || "— Không có —";
 
@@ -666,8 +668,15 @@
 
             const syncTrigger = () => {
                 const chosen = all.find((option) => option.value === select.value);
-                trigger.textContent = chosen && chosen.value !== "" ? chosen.label : emptyLabel;
+                const empty = (all.find((option) => option.value === "") || {}).label || emptyLabel;
+                trigger.textContent = chosen && chosen.value !== "" ? chosen.label : empty;
                 trigger.classList.toggle("is-placeholder", !chosen || chosen.value === "");
+            };
+
+            select.refreshCombo = () => {
+                all = readOptions();
+                trigger.disabled = select.disabled;
+                syncTrigger();
             };
 
             let activeIndex = -1;
@@ -773,6 +782,64 @@
             select.addEventListener("change", syncTrigger);
 
             syncTrigger();
+        });
+    }
+
+    /* ---------- Manager picker limited to the same department ---------- */
+    function initDepartmentManagerFilter(root) {
+        $$("select[data-manager-scope]", root).forEach((select) => {
+            if (select.dataset.managerScopeReady === "1") return;
+            select.dataset.managerScopeReady = "1";
+
+            const deptSelect = document.getElementById(select.dataset.managerScope || "department_id");
+            if (!deptSelect) return;
+
+            let pool = [];
+            try {
+                pool = JSON.parse(select.dataset.managerPool || "[]");
+            } catch (err) {
+                pool = [];
+            }
+
+            const apply = (strict) => {
+                const departmentId = deptSelect.value;
+                const previous = select.value;
+                const options = departmentId
+                    ? pool.filter((entry) => String(entry.department_id) === departmentId)
+                    : [];
+
+                if (!strict && previous) {
+                    const kept = pool.find((entry) => String(entry.id) === previous);
+                    if (kept && !options.some((entry) => String(entry.id) === previous)) {
+                        options.unshift(kept);
+                    }
+                }
+
+                select.innerHTML = "";
+
+                const none = document.createElement("option");
+                none.value = "";
+                none.textContent = departmentId ? "— Không có —" : "— Chọn phòng ban trước —";
+                select.appendChild(none);
+
+                options.forEach((entry) => {
+                    const option = document.createElement("option");
+                    option.value = String(entry.id);
+                    option.textContent = entry.label;
+                    select.appendChild(option);
+                });
+
+                select.disabled = !departmentId;
+
+                if (previous && options.some((entry) => String(entry.id) === previous)) {
+                    select.value = previous;
+                }
+
+                if (typeof select.refreshCombo === "function") select.refreshCombo();
+            };
+
+            deptSelect.addEventListener("change", () => apply(true));
+            apply(false);
         });
     }
 

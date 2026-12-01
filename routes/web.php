@@ -101,6 +101,8 @@ Route::middleware('auth')->group(function () {
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/users', [UserController::class, 'index'])
             ->middleware('can:user.view')->name('users.index');
+        Route::get('/users/export', [UserController::class, 'exportCsv'])
+            ->middleware('can:user.view')->name('users.export');
         Route::get('/users/create', [UserController::class, 'create'])
             ->middleware('can:user.create')->name('users.create');
         Route::post('/users', [UserController::class, 'store'])
@@ -122,6 +124,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/departments', [DepartmentController::class, 'index'])
             ->middleware('can:department.view')->name('departments.index');
+        Route::get('/departments/export', [DepartmentController::class, 'exportCsv'])
+            ->middleware('can:department.view')->name('departments.export');
         Route::get('/departments/create', [DepartmentController::class, 'create'])
             ->middleware('can:department.create')->name('departments.create');
         Route::post('/departments', [DepartmentController::class, 'store'])

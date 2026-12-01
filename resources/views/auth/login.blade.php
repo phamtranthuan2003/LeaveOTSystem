@@ -21,7 +21,7 @@
         </div>
 
         <div class="login-hero">
-            <div class="hero-eyebrow" style="color: rgba(255,255,255,.7)">Nghỉ phép · Làm thêm giờ · Phê duyệt thác nước</div>
+            <div class="hero-eyebrow" style="color: rgba(255,255,255,.7)">Nghỉ phép · Làm thêm giờ · Đi muộn về sớm · Đi công tác · Giải trình chấm công</div>
             <h1>Quản lý <span>nghỉ phép</span> và làm thêm giờ, liền mạch theo từng cấp.</h1>
             <p>Một nền tảng duy nhất cho nhân viên, trưởng nhóm, trưởng phòng, ban giám đốc và HR — minh bạch quỹ phép, kiểm soát OT và phê duyệt đúng thẩm quyền.</p>
 
@@ -50,15 +50,13 @@
     </section>
 
     <section class="login-form-side">
-        <p class="login-kicker">Phần mềm do phòng CNTT tự phát triển</p>
-
         <div class="login-card">
             <div class="brand-mini">
                 <span class="brand-logo"><img src="{{ asset('img/everland-1668155348.png') }}" alt="Everland Group"></span>
                 <strong>EVERLAND GROUP · HR</strong>
             </div>
 
-            <h2>Chào mừng trở lại</h2>
+            <h2>Đăng nhập</h2>
             <p class="sub">Đăng nhập bằng email công ty để tiếp tục quản lý đơn nghỉ phép và OT.</p>
 
             @if (session('success'))
@@ -129,8 +127,13 @@
                     Đăng nhập hệ thống
                 </button>
             </form>
+        </div>
 
-            <p class="login-note">© {{ date('Y') }} Everland Group. Hệ thống nội bộ — chỉ dành cho nhân sự được cấp quyền.</p>
+        <div class="login-credit">
+            <span class="login-credit-pill">
+                <span class="login-credit-icon"><svg class="icon"><use href="#i-check"></use></svg></span>
+                <span class="login-credit-text">Phần mềm chuyển đổi số mang tính ứng dụng cao được phát triển bởi <strong>phòng CNTT</strong> tự chủ nghiên cứu và triển khai.</span>
+            </span>
         </div>
     </section>
 </div>

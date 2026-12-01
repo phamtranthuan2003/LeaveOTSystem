@@ -34,6 +34,8 @@ class User extends Authenticatable
             'join_date' => 'date',
             'date_of_birth' => 'date',
             'is_protected' => 'boolean',
+            'forgot_attendance_credits' => 'integer',
+            'forgot_attendance_refilled_at' => 'datetime',
         ];
     }
 
@@ -131,6 +133,37 @@ class User extends Authenticatable
         }
 
         return $this->role->permissions->contains('slug', $permission);
+    }
+
+    public function hasForgotAttendanceCredit(): bool
+    {
+        return (int) $this->forgot_attendance_credits >= 1;
+    }
+
+    public function consumeForgotAttendanceCredit(): bool
+    {
+        $affected = static::query()
+            ->whereKey($this->getKey())
+            ->where('forgot_attendance_credits', '>=', 1)
+            ->decrement('forgot_attendance_credits');
+
+        if ($affected > 0) {
+            $this->forgot_attendance_credits = max(0, (int) $this->forgot_attendance_credits - 1);
+        }
+
+        return $affected > 0;
+    }
+
+    public function restoreForgotAttendanceCredit(): void
+    {
+        $affected = static::query()
+            ->whereKey($this->getKey())
+            ->where('forgot_attendance_credits', '<', 1)
+            ->update(['forgot_attendance_credits' => 1]);
+
+        if ($affected > 0) {
+            $this->forgot_attendance_credits = 1;
+        }
     }
 
     public function avatarUrl(): ?string
