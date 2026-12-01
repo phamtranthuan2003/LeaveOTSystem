@@ -119,7 +119,9 @@ class ApprovalService
 
             $this->deductLeaveBalance($requestable, true);
 
-            $label = $type === 'leave' ? 'đơn nghỉ phép' : 'đơn đăng ký OT';
+            $label = $type === 'leave'
+                ? ($requestable instanceof LeaveRequest ? ($requestable->leaveType?->requestLabel() ?? 'đơn nghỉ phép') : 'đơn nghỉ phép')
+                : 'đơn đăng ký OT';
 
             foreach ($this->approvalRecipients($first) as $recipient) {
                 $this->notify(
@@ -187,7 +189,7 @@ class ApprovalService
 
             $next = $requestable->approvals()->where('status', 'pending')->orderBy('step')->first();
             $requester = $requestable->user;
-            $label = $requestable instanceof LeaveRequest ? 'đơn nghỉ phép' : 'đơn OT';
+            $label = $requestable instanceof LeaveRequest ? ($requestable->leaveType?->requestLabel() ?? 'đơn nghỉ phép') : 'đơn OT';
 
             if ($next) {
                 $requestable->update(['current_step' => $next->step]);
@@ -420,7 +422,7 @@ class ApprovalService
                 return ['ok' => false, 'message' => 'Không còn bước duyệt nào cần xử lý.'];
             }
 
-            $label = $requestable instanceof LeaveRequest ? 'đơn nghỉ phép' : 'đơn OT';
+            $label = $requestable instanceof LeaveRequest ? ($requestable->leaveType?->requestLabel() ?? 'đơn nghỉ phép') : 'đơn OT';
             $requester = $requestable->user;
             $now = now();
             $skipNote = $note ?: ($isAdmin

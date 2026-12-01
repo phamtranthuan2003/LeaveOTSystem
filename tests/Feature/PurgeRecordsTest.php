@@ -83,23 +83,42 @@ class PurgeRecordsTest extends TestCase
             ->assertDontSee('Xoá đơn');
     }
 
-    public function test_audit_purge_actions_are_rendered_only_for_the_protected_account(): void
+    public function test_audit_purge_actions_are_rendered_for_admin_role_only(): void
     {
         $this->makeAuditLog('Bản ghi để kiểm tra giao diện');
 
-        $this->actingAs($this->protected)
-            ->get(route('admin.audit.index'))
-            ->assertOk()
-            ->assertSee('Xoá toàn bộ')
-            ->assertSee('Xoá bản ghi nhật ký này?');
-
-        foreach ([$this->admin, $this->employee] as $viewer) {
+        foreach ([$this->admin, $this->protected] as $viewer) {
             $this->actingAs($viewer)
                 ->get(route('admin.audit.index'))
                 ->assertOk()
-                ->assertDontSee('Xoá toàn bộ')
-                ->assertDontSee('Xoá bản ghi nhật ký này?');
+                ->assertSee('Xoá toàn bộ')
+                ->assertSee('Xoá bản ghi nhật ký này?');
         }
+
+        $this->actingAs($this->employee)
+            ->get(route('admin.audit.index'))
+            ->assertOk()
+            ->assertDontSee('Xoá toàn bộ')
+            ->assertDontSee('Xoá bản ghi nhật ký này?');
+    }
+
+    public function test_protected_flag_alone_does_not_grant_audit_purge(): void
+    {
+        $log = $this->makeAuditLog('Nhật ký kiểm tra quyền bảo vệ');
+
+        $protectedEmployee = $this->makeUser('protected-employee@test.vn', $this->employee->role, 'Bảo vệ không admin');
+        $protectedEmployee->forceFill(['is_protected' => true])->save();
+
+        $this->actingAs($protectedEmployee)
+            ->delete(route('admin.audit.destroy', $log))
+            ->assertForbidden();
+
+        $this->actingAs($protectedEmployee)
+            ->get(route('admin.audit.index'))
+            ->assertOk()
+            ->assertDontSee('Xoá toàn bộ');
+
+        $this->assertDatabaseHas('audit_logs', ['id' => $log->id]);
     }
 
     public function test_leave_delete_is_a_matrix_permission_while_audit_purge_is_not(): void
@@ -137,19 +156,24 @@ class PurgeRecordsTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 0);
     }
 
-    public function test_regular_admin_cannot_delete_audit_history(): void
+    public function test_regular_admin_can_delete_audit_history(): void
     {
-        $log = $this->makeAuditLog('Không được xoá');
+        $log = $this->makeAuditLog('Được phép xoá');
 
         $this->actingAs($this->admin)
             ->delete(route('admin.audit.destroy', $log))
-            ->assertForbidden();
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('audit_logs', ['id' => $log->id]);
+
+        $this->makeAuditLog('Xoá toàn bộ một');
+        $this->makeAuditLog('Xoá toàn bộ hai');
 
         $this->actingAs($this->admin)
             ->delete(route('admin.audit.clear'))
-            ->assertForbidden();
+            ->assertRedirect();
 
-        $this->assertDatabaseHas('audit_logs', ['id' => $log->id]);
+        $this->assertDatabaseCount('audit_logs', 0);
     }
 
     public function test_leave_delete_permission_holder_can_delete_approved_leave_and_refund_balance(): void

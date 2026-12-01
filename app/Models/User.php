@@ -12,6 +12,10 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    public const ROLE_INTERN = 'tts';
+
+    public const ROLE_PROBATION = 'thu-viec-tts';
+
     protected $fillable = [
         'name', 'email', 'password', 'employee_code', 'role_id', 'department_id',
         'manager_id', 'position', 'phone', 'avatar', 'join_date', 'date_of_birth',
@@ -90,7 +94,30 @@ class User extends Authenticatable
 
     public function canPurgeRecords(): bool
     {
-        return (bool) $this->is_protected;
+        return $this->isRole('admin');
+    }
+
+    public function isIntern(): bool
+    {
+        return $this->isRole(self::ROLE_INTERN);
+    }
+
+    public function isProbation(): bool
+    {
+        return $this->isRole(self::ROLE_PROBATION);
+    }
+
+    public function canUseLeaveType(LeaveType $type): bool
+    {
+        if ($this->isIntern()) {
+            return in_array($type->code, LeaveType::INTERN_ALLOWED_CODES, true);
+        }
+
+        if ($this->isProbation()) {
+            return ! $type->isAnnual();
+        }
+
+        return true;
     }
 
     public function hasPermission(string $permission): bool

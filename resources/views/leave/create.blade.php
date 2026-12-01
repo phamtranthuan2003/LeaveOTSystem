@@ -1,11 +1,20 @@
 @extends('layouts.app')
 
-@php $isEdit = isset($leave); @endphp
+@php
+    $isEdit = isset($leave);
+    $formCategory = $isEdit ? ($leave->leaveType?->category ?: 'leave') : 'leave';
+    $formLabel = match ($formCategory) {
+        'late_early' => 'đơn đi muộn / về sớm',
+        'business_trip' => 'đơn đi công tác',
+        'forgot_attendance' => 'đơn quên chấm công',
+        default => 'đơn nghỉ phép',
+    };
+@endphp
 
-@section('title', $isEdit ? 'Chỉnh sửa đơn nghỉ phép' : 'Tạo đơn nghỉ phép')
+@section('title', $isEdit ? 'Chỉnh sửa ' . $formLabel : 'Tạo đơn mới')
 @section('subtitle', $isEdit
     ? 'Cập nhật thông tin đơn ' . $leave->code . ' (đơn chưa được duyệt bước nào)'
-    : 'Điền thông tin nghỉ phép và gửi qua quy trình duyệt thác nước')
+    : 'Chọn loại đơn để điền thông tin và gửi qua quy trình duyệt thác nước')
 
 @section('actions')
     <a href="{{ $isEdit ? route('leave.show', $leave) : route('leave.index') }}" class="btn btn-outline btn-sm" data-back>
@@ -28,7 +37,7 @@
             <div class="card">
                 <div class="card-head">
                     <div>
-                        <div class="card-title"><svg class="icon"><use href="#i-sun"></use></svg> Thông tin đơn nghỉ phép</div>
+                        <div class="card-title"><svg class="icon"><use href="#i-sun"></use></svg> <span id="request-section-title">Thông tin đơn</span></div>
                         <div class="card-sub">Các trường có dấu <span class="req">*</span> là bắt buộc</div>
                     </div>
                     <span class="badge badge-primary no-dot">Năm {{ $year }}</span>
@@ -36,9 +45,9 @@
                 <div class="card-body form-card-body">
                     <div class="form-grid">
                         <div class="field span-2">
-                            <label for="leave_type_id">Loại nghỉ phép <span class="req">*</span></label>
-                            <select id="leave_type_id" name="leave_type_id" class="select @error('leave_type_id') is-invalid @enderror" required>
-                                <option value="">— Chọn loại nghỉ phép —</option>
+                            <label for="leave_type_id">Loại đơn <span class="req">*</span></label>
+                            <select id="leave_type_id" name="leave_type_id" class="select @error('leave_type_id') is-invalid @enderror" data-searchable data-search-placeholder="Tìm loại đơn…" required>
+                                <option value="">— Chọn loại đơn —</option>
                                 @foreach ($leaveTypes as $type)
                                     @php
                                         $balance = $balances->get($type->id);
@@ -47,6 +56,7 @@
                                     @endphp
                                     <option value="{{ $type->id }}"
                                             data-name="{{ $type->name }}"
+                                            data-category="{{ $type->category ?: 'leave' }}"
                                             data-color="{{ $type->color }}"
                                             data-deduct="{{ $type->deduct_balance ? '1' : '0' }}"
                                             data-requires="{{ $type->requires_attachment ? '1' : '0' }}"
@@ -59,18 +69,19 @@
                                 @endforeach
                             </select>
                             @error('leave_type_id')<span class="error-text">{{ $message }}</span>@enderror
-                            <span class="help" id="type-help">Chọn loại nghỉ để xem quỹ phép khả dụng.</span>
+                            <span class="help" id="type-help">Chọn loại đơn để xem quy tắc và quỹ phép khả dụng.</span>
                         </div>
 
                         <div class="field">
-                            <label for="start_date">Từ ngày <span class="req">*</span></label>
+                            <label for="start_date" id="start-date-label">Từ ngày <span class="req">*</span></label>
                             <input id="leave-start" type="date" name="start_date" class="input @error('start_date') is-invalid @enderror"
                                    value="{{ old('start_date', $isEdit ? $leave->start_date->toDateString() : now()->toDateString()) }}"
                                    @unless ($isEdit) min="{{ now()->toDateString() }}" @endunless required>
                             @error('start_date')<span class="error-text">{{ $message }}</span>@enderror
+                            <span class="help" id="start-date-help" style="display:none">Chỉ chọn được ngày đã qua trong vòng 30 ngày gần nhất.</span>
                         </div>
 
-                        <div class="field">
+                        <div class="field" id="field-end-date">
                             <label for="end_date">Đến ngày <span class="req">*</span></label>
                             <input id="leave-end" type="date" name="end_date" class="input @error('end_date') is-invalid @enderror"
                                    value="{{ old('end_date', $isEdit ? $leave->end_date->toDateString() : now()->toDateString()) }}"
@@ -78,7 +89,47 @@
                             @error('end_date')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
 
-                        <div class="field span-2">
+                        <div class="field" id="field-attendance-side" style="display:none">
+                            <label for="attendance_side">Nội dung quên chấm công <span class="req">*</span></label>
+                            <select id="attendance_side" name="attendance_side" class="select @error('attendance_side') is-invalid @enderror">
+                                <option value="in" @selected(old('attendance_side', $leave->attendance_side ?? 'in') === 'in')>Quên chấm công vào</option>
+                                <option value="out" @selected(old('attendance_side', $leave->attendance_side ?? '') === 'out')>Quên chấm công ra</option>
+                                <option value="both" @selected(old('attendance_side', $leave->attendance_side ?? '') === 'both')>Quên cả vào và ra</option>
+                            </select>
+                            @error('attendance_side')<span class="error-text">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="field" id="field-destination" style="display:none">
+                            <label for="destination">Nơi công tác <span class="req">*</span></label>
+                            <input id="destination" type="text" name="destination" maxlength="150" class="input @error('destination') is-invalid @enderror"
+                                   value="{{ old('destination', $leave->destination ?? '') }}" placeholder="VD: Chi nhánh Hà Nội">
+                            @error('destination')<span class="error-text">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="field" id="field-start-time" style="display:none">
+                            <label for="request-start-time"><span id="start-time-label">Từ giờ</span> <span class="req">*</span></label>
+                            <input id="request-start-time" type="time" name="start_time" class="input @error('start_time') is-invalid @enderror"
+                                   value="{{ old('start_time', $isEdit && $leave->start_time ? substr($leave->start_time, 0, 5) : '') }}">
+                            @error('start_time')<span class="error-text">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="field" id="field-end-time" style="display:none">
+                            <label for="request-end-time"><span id="end-time-label">Đến giờ</span> <span class="req">*</span></label>
+                            <input id="request-end-time" type="time" name="end_time" class="input @error('end_time') is-invalid @enderror"
+                                   value="{{ old('end_time', $isEdit && $leave->end_time ? substr($leave->end_time, 0, 5) : '') }}">
+                            @error('end_time')<span class="error-text">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="field" id="field-duration" style="display:none">
+                            <label for="duration-preview">Thời lượng</label>
+                            <div class="input-group">
+                                <svg class="icon"><use href="#i-clock"></use></svg>
+                                <input id="duration-preview" type="text" class="input" readonly tabindex="-1" placeholder="Tự động tính">
+                            </div>
+                            <span class="help">Tính từ khung giờ đã chọn, không trừ quỹ phép.</span>
+                        </div>
+
+                        <div class="field span-2" id="field-day-type">
                             <label>Hình thức nghỉ <span class="req">*</span></label>
                             <div class="inline-options">
                                 <label class="checkbox-row">
@@ -98,8 +149,8 @@
                             @error('day_type')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
 
-                        <div class="field">
-                            <label for="total_days_preview">Số ngày nghỉ (dự kiến)</label>
+                        <div class="field" id="field-total-days">
+                            <label for="total_days_preview"><span id="total-days-label">Số ngày nghỉ (dự kiến)</span></label>
                             <div class="input-group">
                                 <svg class="icon"><use href="#i-calendar"></use></svg>
                                 <input id="leave-total-days" type="text" class="input" value="" readonly tabindex="-1" placeholder="Tự động tính">
@@ -107,9 +158,9 @@
                             <span class="help">Tính theo ngày làm việc: T2–T6 cả ngày, T7 buổi sáng (0,5 ngày), trừ Chủ nhật và ngày lễ.</span>
                         </div>
 
-                        <div class="field">
+                        <div class="field" id="field-handover">
                             <label for="handover_to">Người bàn giao công việc</label>
-                            <select id="handover_to" name="handover_to" class="select">
+                            <select id="handover_to" name="handover_to" class="select" data-searchable data-search-placeholder="Tìm đồng nghiệp…">
                                 <option value="">— Không chọn —</option>
                                 @foreach ($handovers as $colleague)
                                     <option value="{{ $colleague->id }}" @selected((string) old('handover_to', $leave->handover_to ?? '') === (string) $colleague->id)>
@@ -128,9 +179,9 @@
                         </div>
 
                         <div class="field span-2">
-                            <label for="reason">Lý do nghỉ <span class="req">*</span></label>
+                            <label for="reason"><span id="reason-label">Lý do / Nội dung</span> <span class="req">*</span></label>
                             <textarea id="reason" name="reason" class="textarea @error('reason') is-invalid @enderror" required
-                                      placeholder="Mô tả lý do nghỉ, kế hoạch bàn giao công việc...">{{ old('reason', $leave->reason ?? '') }}</textarea>
+                                      placeholder="Mô tả lý do, kế hoạch bàn giao công việc...">{{ old('reason', $leave->reason ?? '') }}</textarea>
                             @error('reason')<span class="error-text">{{ $message }}</span>@enderror
                             <span class="help">Tối thiểu 10 ký tự, tối đa 1.000 ký tự.</span>
                         </div>
@@ -145,7 +196,7 @@
                                 </div>
                             </div>
                             <span class="help" id="attachment-hint" style="display:none; color: var(--red-600); font-weight:600">
-                                Loại nghỉ này yêu cầu đính kèm giấy tờ chứng minh.
+                                Loại đơn này yêu cầu đính kèm giấy tờ chứng minh.
                             </span>
                             @if ($isEdit && $leave->attachment)
                                 <span class="help">
@@ -170,8 +221,8 @@
                 <div class="card">
                     <div class="card-head">
                         <div>
-                            <div class="card-title"><svg class="icon"><use href="#i-wallet"></use></svg> Quỹ phép khả dụng</div>
-                            <div class="card-sub" id="balance-type-label">Chọn loại nghỉ phép</div>
+                            <div class="card-title"><svg class="icon"><use href="#i-wallet"></use></svg> <span id="balance-card-title">Quỹ phép khả dụng</span></div>
+                            <div class="card-sub" id="balance-type-label">Chọn loại đơn</div>
                         </div>
                     </div>
                     <div class="card-body">
@@ -194,7 +245,7 @@
                         </div>
                         <div class="note-box mt-16">
                             <svg class="icon icon-sm" style="color: var(--blue-600)"><use href="#i-info"></use></svg>
-                            Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.
+                            <span id="balance-note">Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.</span>
                         </div>
                     </div>
                 </div>
@@ -262,74 +313,287 @@
 <script>
     (function () {
         function initLeaveCreate() {
-        var typeSelect = document.getElementById('leave_type_id');
-        var typeLabel = document.getElementById('balance-type-label');
-        var remainingEl = document.getElementById('bp-remaining');
-        var entitledEl = document.getElementById('bp-entitled');
-        var usedEl = document.getElementById('bp-used');
-        var barEl = document.getElementById('bp-bar');
-        var noteEl = document.getElementById('bp-note');
-        var attachmentHint = document.getElementById('attachment-hint');
-        var typeHelp = document.getElementById('type-help');
+            var typeSelect = document.getElementById('leave_type_id');
+            if (!typeSelect) return;
 
-        function fmt(value) {
-            return (Math.round(parseFloat(value || 0) * 100) / 100).toString().replace('.', ',');
-        }
+            var typeLabel = document.getElementById('balance-type-label');
+            var remainingEl = document.getElementById('bp-remaining');
+            var entitledEl = document.getElementById('bp-entitled');
+            var usedEl = document.getElementById('bp-used');
+            var barEl = document.getElementById('bp-bar');
+            var noteEl = document.getElementById('bp-note');
+            var balanceNote = document.getElementById('balance-note');
+            var balanceTitle = document.getElementById('balance-card-title');
+            var attachmentHint = document.getElementById('attachment-hint');
+            var typeHelp = document.getElementById('type-help');
+            var sectionTitle = document.getElementById('request-section-title');
+            var totalLabel = document.getElementById('total-days-label');
+            var startDateLabel = document.getElementById('start-date-label');
+            var startTimeLabel = document.getElementById('start-time-label');
+            var endTimeLabel = document.getElementById('end-time-label');
+            var reasonLabel = document.getElementById('reason-label');
+            var startDateHelp = document.getElementById('start-date-help');
 
-        function updateBalance() {
-            var option = typeSelect.options[typeSelect.selectedIndex];
-            if (!option || !option.value) {
-                remainingEl.textContent = '—';
-                entitledEl.textContent = '—';
-                usedEl.textContent = '0';
-                barEl.style.width = '0%';
-                noteEl.textContent = '—';
-                typeLabel.textContent = 'Chọn loại nghỉ phép';
-                attachmentHint.style.display = 'none';
-                return;
+            var fields = {
+                endDate: document.getElementById('field-end-date'),
+                attendanceSide: document.getElementById('field-attendance-side'),
+                destination: document.getElementById('field-destination'),
+                startTime: document.getElementById('field-start-time'),
+                endTime: document.getElementById('field-end-time'),
+                duration: document.getElementById('field-duration'),
+                dayType: document.getElementById('field-day-type'),
+                totalDays: document.getElementById('field-total-days'),
+                handover: document.getElementById('field-handover')
+            };
+
+            var inputs = {
+                start: document.getElementById('leave-start'),
+                end: document.getElementById('leave-end'),
+                destination: document.getElementById('destination'),
+                attendanceSide: document.getElementById('attendance_side'),
+                startTime: document.getElementById('request-start-time'),
+                endTime: document.getElementById('request-end-time'),
+                duration: document.getElementById('duration-preview'),
+                handover: document.getElementById('handover_to'),
+                reason: document.getElementById('reason')
+            };
+
+            var isEdit = {{ $isEdit ? 'true' : 'false' }};
+            var today = '{{ now()->toDateString() }}';
+            var forgotMin = '{{ now()->subDays(30)->toDateString() }}';
+
+            function show(el, visible) {
+                if (!el) return;
+                el.style.display = visible ? '' : 'none';
             }
 
-            var deduct = option.dataset.deduct === '1';
-            var remaining = parseFloat(option.dataset.remaining || 0);
-            var entitled = parseFloat(option.dataset.entitled || 0);
-            var used = parseFloat(option.dataset.used || 0);
-            var color = option.dataset.color || '#2f6bff';
-
-            typeLabel.textContent = option.dataset.name;
-            usedEl.textContent = fmt(used);
-            barEl.style.background = color;
-
-            if (deduct) {
-                remainingEl.textContent = fmt(remaining) + ' ngày';
-                entitledEl.textContent = fmt(entitled) + ' ngày';
-                noteEl.textContent = 'Quỹ phép năm {{ $year }}';
-                barEl.style.width = (entitled > 0 ? Math.min(100, (used / entitled) * 100) : 0) + '%';
-            } else {
-                remainingEl.textContent = 'Không trừ quỹ';
-                entitledEl.textContent = 'Không giới hạn';
-                noteEl.textContent = 'Loại nghỉ không trừ quỹ phép';
-                barEl.style.width = '0%';
-                usedEl.textContent = '0';
+            function setRequired(el, required) {
+                if (!el) return;
+                if (required) {
+                    el.setAttribute('required', 'required');
+                } else {
+                    el.removeAttribute('required');
+                }
             }
 
-            attachmentHint.style.display = option.dataset.requires === '1' ? 'inline-flex' : 'none';
-            typeHelp.textContent = option.dataset.requires === '1'
-                ? 'Loại nghỉ này yêu cầu giấy tờ chứng minh khi gửi đơn.'
-                : 'Đơn sẽ được tính theo ngày làm việc: T2–T6 cả ngày, T7 buổi sáng (0,5 ngày), trừ Chủ nhật và ngày lễ.';
+            function currentCategory() {
+                var option = typeSelect.options[typeSelect.selectedIndex];
+                return option && option.value ? (option.dataset.category || 'leave') : 'leave';
+            }
+
+            function fmt(value) {
+                return (Math.round(parseFloat(value || 0) * 100) / 100).toString().replace('.', ',');
+            }
+
+            function formatMinutes(minutes) {
+                if (minutes <= 0) return '';
+                var h = Math.floor(minutes / 60);
+                var m = minutes % 60;
+                if (h === 0) return m + ' phút';
+                return m === 0 ? h + ' giờ' : h + ' giờ ' + m + ' phút';
+            }
+
+            function updateDuration() {
+                if (!inputs.startTime || !inputs.endTime || !inputs.duration) return;
+                var s = inputs.startTime.value;
+                var e = inputs.endTime.value;
+                if (!s || !e) {
+                    inputs.duration.value = '';
+                    return;
+                }
+                var sm = parseInt(s.slice(0, 2), 10) * 60 + parseInt(s.slice(3, 5), 10);
+                var em = parseInt(e.slice(0, 2), 10) * 60 + parseInt(e.slice(3, 5), 10);
+                inputs.duration.value = em > sm ? formatMinutes(em - sm) : 'Giờ kết thúc phải sau giờ bắt đầu';
+            }
+
+            function applyCategory() {
+                var category = currentCategory();
+                var isLeave = category === 'leave';
+                var isLateEarly = category === 'late_early';
+                var isTrip = category === 'business_trip';
+                var isForgot = category === 'forgot_attendance';
+                var isSingleDay = isLateEarly || isForgot;
+                var side = inputs.attendanceSide ? inputs.attendanceSide.value : 'in';
+
+                show(fields.endDate, !isSingleDay);
+                show(fields.dayType, isLeave);
+                show(fields.totalDays, isLeave || isTrip);
+                show(fields.destination, isTrip);
+                show(fields.attendanceSide, isForgot);
+                show(fields.duration, isLateEarly);
+                show(fields.startTime, isLateEarly || (isForgot && side !== 'out'));
+                show(fields.endTime, isLateEarly || (isForgot && side !== 'in'));
+                show(fields.handover, isLeave || isTrip);
+
+                if (fields.handover && !isLeave && !isTrip && inputs.handover) {
+                    if (inputs.handover.value) {
+                        inputs.handover.value = '';
+                        inputs.handover.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+
+                if (startDateHelp) {
+                    startDateHelp.style.display = isForgot ? '' : 'none';
+                }
+
+                setRequired(inputs.end, !isSingleDay);
+                setRequired(inputs.destination, isTrip);
+                setRequired(inputs.attendanceSide, isForgot);
+                setRequired(inputs.startTime, isLateEarly || (isForgot && side !== 'out'));
+                setRequired(inputs.endTime, isLateEarly || (isForgot && side !== 'in'));
+
+                if (inputs.start) {
+                    if (isForgot) {
+                        inputs.start.max = today;
+                        inputs.start.min = isEdit ? '' : forgotMin;
+                    } else {
+                        inputs.start.max = '';
+                        inputs.start.min = isEdit ? '' : today;
+                    }
+                }
+
+                if (isSingleDay && inputs.start && inputs.end) {
+                    inputs.end.value = inputs.start.value;
+                }
+
+                if (startDateLabel) {
+                    startDateLabel.innerHTML = (isSingleDay ? 'Ngày' : 'Từ ngày') + ' <span class="req">*</span>';
+                }
+
+                if (startTimeLabel && endTimeLabel) {
+                    if (isForgot) {
+                        startTimeLabel.textContent = 'Giờ vào thực tế';
+                        endTimeLabel.textContent = 'Giờ ra thực tế';
+                    } else {
+                        startTimeLabel.textContent = 'Từ giờ';
+                        endTimeLabel.textContent = 'Đến giờ';
+                    }
+                }
+
+                if (reasonLabel) {
+                    reasonLabel.textContent = isLateEarly
+                        ? 'Lý do đi muộn / về sớm'
+                        : (isTrip ? 'Mục đích công tác' : (isForgot ? 'Lý do quên chấm công' : 'Lý do nghỉ'));
+                }
+
+                if (inputs.reason) {
+                    inputs.reason.placeholder = isLateEarly
+                        ? 'VD: xe hỏng dọc đường nên đến muộn 45 phút, đã báo quản lý...'
+                        : (isTrip
+                            ? 'Mô tả mục đích, nội dung công việc và kế hoạch bàn giao...'
+                            : (isForgot
+                                ? 'VD: vào họp gấp nên quên chấm công vào buổi sáng...'
+                                : 'Mô tả lý do nghỉ, kế hoạch bàn giao công việc...'));
+                }
+
+                if (sectionTitle) {
+                    sectionTitle.textContent = isLateEarly
+                        ? 'Thông tin đơn đi muộn / về sớm'
+                        : (isTrip ? 'Thông tin đơn đi công tác' : (isForgot ? 'Thông tin đơn quên chấm công' : 'Thông tin đơn nghỉ phép'));
+                }
+
+                if (totalLabel) {
+                    totalLabel.textContent = isTrip ? 'Số ngày công tác (dự kiến)' : 'Số ngày nghỉ (dự kiến)';
+                }
+
+                if (balanceTitle) {
+                    balanceTitle.textContent = isLeave ? 'Quỹ phép khả dụng' : 'Ảnh hưởng quỹ phép';
+                }
+
+                if (balanceNote) {
+                    balanceNote.textContent = isLeave
+                        ? 'Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.'
+                        : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.';
+                }
+
+                if (typeHelp && typeSelect.value) {
+                    typeHelp.textContent = isLateEarly
+                        ? 'Khai báo khung giờ đi muộn / về sớm trong một ngày. Đơn không trừ quỹ phép.'
+                        : (isTrip
+                            ? 'Chọn khoảng ngày công tác và nơi đến. Đơn không trừ quỹ phép.'
+                            : (isForgot
+                                ? 'Chọn ngày bị quên chấm công (trong 30 ngày gần nhất) và giờ thực tế.'
+                                : 'Đơn sẽ được tính theo ngày làm việc: T2–T6 cả ngày, T7 buổi sáng (0,5 ngày), trừ Chủ nhật và ngày lễ.'));
+                }
+
+                updateDuration();
+            }
+
+            function updateBalance() {
+                var option = typeSelect.options[typeSelect.selectedIndex];
+                if (!option || !option.value) {
+                    remainingEl.textContent = '—';
+                    entitledEl.textContent = '—';
+                    usedEl.textContent = '0';
+                    barEl.style.width = '0%';
+                    noteEl.textContent = '—';
+                    typeLabel.textContent = 'Chọn loại đơn';
+                    attachmentHint.style.display = 'none';
+                    return;
+                }
+
+                var deduct = option.dataset.deduct === '1';
+                var remaining = parseFloat(option.dataset.remaining || 0);
+                var entitled = parseFloat(option.dataset.entitled || 0);
+                var used = parseFloat(option.dataset.used || 0);
+                var color = option.dataset.color || '#2f6bff';
+
+                typeLabel.textContent = option.dataset.name;
+                usedEl.textContent = fmt(used);
+                barEl.style.background = color;
+
+                if (deduct) {
+                    remainingEl.textContent = fmt(remaining) + ' ngày';
+                    entitledEl.textContent = fmt(entitled) + ' ngày';
+                    noteEl.textContent = 'Quỹ phép năm {{ $year }}';
+                    barEl.style.width = (entitled > 0 ? Math.min(100, (used / entitled) * 100) : 0) + '%';
+                } else {
+                    remainingEl.textContent = 'Không trừ quỹ';
+                    entitledEl.textContent = 'Không giới hạn';
+                    noteEl.textContent = 'Loại đơn không trừ quỹ phép';
+                    barEl.style.width = '0%';
+                    usedEl.textContent = '0';
+                }
+
+                attachmentHint.style.display = option.dataset.requires === '1' ? 'inline-flex' : 'none';
+            }
+
+            function refresh() {
+                updateBalance();
+                applyCategory();
+            }
+
+            typeSelect.addEventListener('change', refresh);
+
+            if (inputs.attendanceSide) {
+                inputs.attendanceSide.addEventListener('change', applyCategory);
+            }
+
+            if (inputs.startTime) {
+                inputs.startTime.addEventListener('input', updateDuration);
+                inputs.startTime.addEventListener('change', updateDuration);
+            }
+
+            if (inputs.endTime) {
+                inputs.endTime.addEventListener('input', updateDuration);
+                inputs.endTime.addEventListener('change', updateDuration);
+            }
+
+            if (inputs.start && inputs.end) {
+                inputs.start.addEventListener('change', function () {
+                    inputs.end.min = inputs.start.value || '';
+                    var category = currentCategory();
+                    if (category === 'late_early' || category === 'forgot_attendance') {
+                        inputs.end.value = inputs.start.value;
+                    } else if (inputs.end.value && inputs.end.value < inputs.start.value) {
+                        inputs.end.value = inputs.start.value;
+                    }
+                });
+            }
+
+            refresh();
         }
 
-        typeSelect.addEventListener('change', updateBalance);
-        updateBalance();
-
-        var start = document.getElementById('leave-start');
-        var end = document.getElementById('leave-end');
-        if (start && end) {
-            start.addEventListener('change', function () {
-                end.min = start.value || '';
-                if (end.value && end.value < start.value) end.value = start.value;
-            });
-        }
-        }
         document.addEventListener('DOMContentLoaded', initLeaveCreate);
         document.addEventListener('app:page-updated', initLeaveCreate);
     })();

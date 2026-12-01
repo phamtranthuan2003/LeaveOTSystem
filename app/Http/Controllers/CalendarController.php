@@ -71,13 +71,22 @@ class CalendarController extends Controller
         }
 
         foreach ($leaves->concat($pendingOwn) as $leave) {
+            $category = $leave->leaveType?->category ?: 'leave';
+            $title = $leave->leaveType?->name ?? 'Nghỉ phép';
+
+            if ($category === 'late_early' && $leave->start_time && $leave->end_time) {
+                $title .= ' '.substr($leave->start_time, 0, 5).'–'.substr($leave->end_time, 0, 5);
+            } elseif ($category === 'business_trip' && $leave->destination) {
+                $title .= ': '.$leave->destination;
+            }
+
             $event = [
                 'type' => 'leave',
                 'status' => $leave->status,
                 'name' => $leave->user->name,
                 'initials' => initials($leave->user->name),
                 'color' => $leave->leaveType?->color ?? '#2f6bff',
-                'title' => $leave->leaveType?->name ?? 'Nghỉ phép',
+                'title' => $title,
                 'meta' => $leave->code,
                 'url' => route('leave.show', $leave),
             ];

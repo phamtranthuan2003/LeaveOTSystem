@@ -10,7 +10,7 @@ class OvertimeRequest extends Model
 {
     protected $fillable = [
         'code', 'user_id', 'ot_date', 'start_time', 'end_time', 'hours', 'ot_type',
-        'multiplier', 'project', 'reason', 'status', 'current_step', 'total_steps', 'decided_at',
+        'multiplier', 'project', 'reason', 'attachment', 'status', 'current_step', 'total_steps', 'decided_at',
     ];
 
     protected $casts = [

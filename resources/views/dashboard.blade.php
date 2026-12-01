@@ -297,7 +297,7 @@
                         <div class="list-body">
                             <div class="list-title">
                                 {{ $doc->user?->name }}
-                                <span class="badge badge-{{ $isLeaveDoc ? 'info' : 'orange' }} no-dot" style="margin-left: 6px">{{ $isLeaveDoc ? 'Nghỉ phép' : 'OT' }}</span>
+                                <span class="badge badge-{{ $isLeaveDoc ? 'info' : 'orange' }} no-dot" style="margin-left: 6px">{{ $isLeaveDoc ? ($doc->leaveType?->categoryLabel() ?? 'Nghỉ phép') : 'OT' }}</span>
                             </div>
                             <div class="list-meta">{{ $doc->code }} · {{ $period }} · Bước {{ $doc->current_step }}/{{ $doc->total_steps }}</div>
                         </div>

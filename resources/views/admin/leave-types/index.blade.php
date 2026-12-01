@@ -36,6 +36,7 @@
                                             <span style="width: 12px; height: 12px; border-radius: 4px; background: {{ $type->color }}; flex: none"></span>
                                             <div style="min-width: 0">
                                                 <div class="cell-main">{{ $type->name }}</div>
+                                                <div class="text-xs muted">{{ $type->categoryLabel() }}</div>
                                                 @if ($type->description)
                                                     <div class="text-xs muted">{{ \Illuminate\Support\Str::limit($type->description, 60) }}</div>
                                                 @endif
@@ -130,6 +131,21 @@
                             <label for="name">Tên loại nghỉ <span class="req">*</span></label>
                             <input id="name" name="name" type="text" class="input @error('name') is-invalid @enderror" value="{{ old('name', $editing?->name) }}" required>
                             @error('name')<span class="error-text">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="field">
+                            <label for="category">Nhóm đơn <span class="req">*</span></label>
+                            <select id="category" name="category" class="select @error('category') is-invalid @enderror" required>
+                                @foreach ([
+                                    \App\Models\LeaveType::CATEGORY_LEAVE => 'Nghỉ phép',
+                                    \App\Models\LeaveType::CATEGORY_LATE_EARLY => 'Đi muộn / về sớm',
+                                    \App\Models\LeaveType::CATEGORY_BUSINESS_TRIP => 'Đi công tác',
+                                    \App\Models\LeaveType::CATEGORY_FORGOT_ATTENDANCE => 'Quên chấm công',
+                                ] as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('category', $editing?->category ?? \App\Models\LeaveType::CATEGORY_LEAVE) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="help">Quyết định biểu mẫu tạo đơn và cách tính quỹ phép.</span>
+                            @error('category')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                         <div class="field">
                             <label for="color">Màu nhận diện <span class="req">*</span></label>

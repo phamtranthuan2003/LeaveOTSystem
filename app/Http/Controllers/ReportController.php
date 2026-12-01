@@ -689,13 +689,14 @@ class ReportController extends Controller
     protected function summarize($rows, string $tab): array
     {
         $approved = $rows->where('status', 'approved');
+        $leaveDays = $approved->filter(fn ($row) => ($row->leaveType?->category ?: 'leave') === 'leave');
 
         return [
             'total' => $rows->count(),
             'pending' => $rows->where('status', 'pending')->count(),
             'approved' => $approved->count(),
             'rejected' => $rows->where('status', 'rejected')->count(),
-            'value' => $tab === 'leave' ? (float) $approved->sum('total_days') : (float) $approved->sum('hours'),
+            'value' => $tab === 'leave' ? (float) $leaveDays->sum('total_days') : (float) $approved->sum('hours'),
             'unit' => $tab === 'leave' ? 'ngày' : 'giờ',
         ];
     }
@@ -705,6 +706,10 @@ class ReportController extends Controller
         $values = array_fill(1, 12, 0.0);
 
         foreach ($rows->where('status', 'approved') as $row) {
+            if ($tab === 'leave' && ($row->leaveType?->category ?: 'leave') !== 'leave') {
+                continue;
+            }
+
             $date = $tab === 'leave' ? $row->start_date : $row->ot_date;
             if (! $date) {
                 continue;
@@ -721,7 +726,13 @@ class ReportController extends Controller
 
     protected function departmentBreakdown($rows, string $tab): array
     {
-        return $rows->where('status', 'approved')
+        $approved = $rows->where('status', 'approved');
+
+        if ($tab === 'leave') {
+            $approved = $approved->filter(fn ($row) => ($row->leaveType?->category ?: 'leave') === 'leave');
+        }
+
+        return $approved
             ->groupBy(fn ($row) => $row->user?->department?->name ?? 'Chưa xếp phòng ban')
             ->map(fn ($group, $name) => [
                 'name' => $name,
@@ -737,6 +748,7 @@ class ReportController extends Controller
     protected function typeBreakdown($rows): array
     {
         return $rows->where('status', 'approved')
+            ->filter(fn ($row) => ($row->leaveType?->category ?: 'leave') === 'leave')
             ->groupBy(fn ($row) => $row->leaveType?->name ?? 'Khác')
             ->map(fn ($group, $name) => [
                 'name' => $name,

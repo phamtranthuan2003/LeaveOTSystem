@@ -35,6 +35,7 @@ class DashboardController extends Controller
 
         $onLeaveToday = LeaveRequest::with(['user.department', 'leaveType'])
             ->where('status', 'approved')
+            ->whereHas('leaveType', fn ($q) => $q->where('category', 'leave'))
             ->whereDate('start_date', '<=', $today)
             ->whereDate('end_date', '>=', $today)
             ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
@@ -123,6 +124,7 @@ class DashboardController extends Controller
                 ->sum('hours'), 1);
 
             $monthlyLeave[] = round((float) LeaveRequest::where('status', 'approved')
+                ->whereHas('leaveType', fn ($q) => $q->where('category', 'leave'))
                 ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
                 ->whereBetween('start_date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->sum('total_days'), 1);

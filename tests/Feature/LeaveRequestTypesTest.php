@@ -1,0 +1,302 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\LeaveBalance;
+use App\Models\LeaveRequest;
+use App\Models\LeaveType;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\ApprovalService;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class LeaveRequestTypesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $employee;
+    private User $hr;
+    private LeaveType $lateType;
+    private LeaveType $tripType;
+    private LeaveType $forgotType;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Mail::fake();
+
+        $employeeRole = $this->makeRole('employee', ['leave.create', 'leave.view.own', 'leave.edit', 'leave.cancel.own']);
+        $hrRole = $this->makeRole('hr', ['leave.view.all', 'leave.approve']);
+
+        $this->employee = $this->makeUser('employee@test.vn', $employeeRole, 'Nhân viên');
+        $this->hr = $this->makeUser('hr@test.vn', $hrRole, 'Nhân sự');
+
+        $this->lateType = LeaveType::where('code', 'LATE')->firstOrFail();
+        $this->tripType = LeaveType::where('code', 'TRIP')->firstOrFail();
+        $this->forgotType = LeaveType::where('code', 'ATT')->firstOrFail();
+    }
+
+    public function test_seeded_types_have_the_expected_categories_and_do_not_deduct_balance(): void
+    {
+        $this->assertSame(LeaveType::CATEGORY_LATE_EARLY, $this->lateType->category);
+        $this->assertSame('Đi muộn / về sớm', $this->lateType->name);
+        $this->assertSame(0, LeaveType::where('code', 'EARLY')->count());
+        $this->assertSame(LeaveType::CATEGORY_BUSINESS_TRIP, $this->tripType->category);
+        $this->assertSame(LeaveType::CATEGORY_FORGOT_ATTENDANCE, $this->forgotType->category);
+        $this->assertFalse($this->lateType->deduct_balance);
+        $this->assertFalse($this->tripType->deduct_balance);
+        $this->assertFalse($this->forgotType->deduct_balance);
+    }
+
+    public function test_create_form_and_detail_screens_render_for_the_new_request_types(): void
+    {
+        $this->actingAs($this->employee)
+            ->get(route('leave.create'))
+            ->assertOk()
+            ->assertSee('Loại đơn')
+            ->assertSee('Đi công tác');
+
+        $start = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)->post(route('leave.store'), [
+            'leave_type_id' => $this->tripType->id,
+            'start_date' => $start->toDateString(),
+            'end_date' => $start->toDateString(),
+            'destination' => 'Văn phòng đối tác quận 1',
+            'reason' => 'Đi công tác làm việc trực tiếp với đối tác trong ngày.',
+        ]);
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Nơi công tác')
+            ->assertSee('Văn phòng đối tác quận 1');
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.edit', $leave))
+            ->assertOk()
+            ->assertSee('Chỉnh sửa đơn đi công tác');
+    }
+
+    public function test_late_early_request_is_created_with_duration_and_without_balance_deduction(): void
+    {
+        $start = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->lateType->id,
+                'start_date' => $start->toDateString(),
+                'start_time' => '08:30',
+                'end_time' => '09:30',
+                'reason' => 'Xe bị hỏng dọc đường nên đến muộn mất một tiếng.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame($start->toDateString(), $leave->start_date->toDateString());
+        $this->assertSame($start->toDateString(), $leave->end_date->toDateString());
+        $this->assertSame(60, $leave->duration_minutes);
+        $this->assertSame(0.0, $leave->total_days);
+        $this->assertFalse($leave->balance_deducted);
+        $this->assertSame(1, $leave->approvals()->count());
+        $this->assertDatabaseCount('leave_balances', 0);
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Khung giờ')
+            ->assertSee('1 giờ');
+    }
+
+    public function test_business_trip_requires_destination_and_counts_working_days(): void
+    {
+        $start = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->tripType->id,
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->copy()->addDay()->toDateString(),
+                'reason' => 'Đi công tác làm việc với đối tác tại chi nhánh.',
+            ])
+            ->assertSessionHasErrors('destination');
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->tripType->id,
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->copy()->addDay()->toDateString(),
+                'destination' => 'Chi nhánh Hà Nội',
+                'reason' => 'Đi công tác làm việc với đối tác tại chi nhánh.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame('Chi nhánh Hà Nội', $leave->destination);
+        $this->assertSame(2.0, $leave->total_days);
+        $this->assertFalse($leave->balance_deducted);
+        $this->assertDatabaseCount('leave_balances', 0);
+    }
+
+    public function test_forgot_attendance_requires_the_time_that_matches_the_reported_side(): void
+    {
+        $date = today()->subDays(3);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->forgotType->id,
+                'start_date' => $date->toDateString(),
+                'attendance_side' => 'in',
+                'reason' => 'Quên chấm công vào do vào gấp cuộc họp đầu giờ.',
+            ])
+            ->assertSessionHasErrors('start_time');
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->forgotType->id,
+                'start_date' => $date->toDateString(),
+                'attendance_side' => 'in',
+                'start_time' => '08:05',
+                'reason' => 'Quên chấm công vào do vào gấp cuộc họp đầu giờ.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame('in', $leave->attendance_side);
+        $this->assertSame(0.0, $leave->total_days);
+        $this->assertFalse($leave->balance_deducted);
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Quên chấm công vào');
+    }
+
+    public function test_forgot_attendance_rejects_dates_older_than_thirty_days_and_duplicates(): void
+    {
+        $older = today()->subDays(31);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->forgotType->id,
+                'start_date' => $older->toDateString(),
+                'attendance_side' => 'in',
+                'start_time' => '08:05',
+                'reason' => 'Quên chấm công vào của ngày làm việc trước đó.',
+            ])
+            ->assertSessionHasErrors('start_date');
+
+        $date = today()->subDays(2);
+
+        $payload = [
+            'leave_type_id' => $this->forgotType->id,
+            'start_date' => $date->toDateString(),
+            'attendance_side' => 'in',
+            'start_time' => '08:05',
+            'reason' => 'Quên chấm công vào của ngày làm việc trước đó.',
+        ];
+
+        $this->actingAs($this->employee)->post(route('leave.store'), $payload)->assertSessionHas('success');
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), $payload)
+            ->assertSessionHasErrors('start_date');
+
+        $this->assertSame(1, LeaveRequest::whereDate('start_date', $date->toDateString())->count());
+    }
+
+    public function test_late_early_request_can_be_edited_and_recomputes_duration(): void
+    {
+        $start = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)->post(route('leave.store'), [
+            'leave_type_id' => $this->lateType->id,
+            'start_date' => $start->toDateString(),
+            'start_time' => '08:30',
+            'end_time' => '09:30',
+            'reason' => 'Xe bị hỏng dọc đường nên đến muộn mất một tiếng.',
+        ]);
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->actingAs($this->employee)
+            ->put(route('leave.update', $leave), [
+                'leave_type_id' => $this->lateType->id,
+                'start_date' => $start->toDateString(),
+                'start_time' => '07:30',
+                'end_time' => '08:15',
+                'reason' => 'Cập nhật lại khung giờ đi muộn theo xác nhận của quản lý.',
+            ])
+            ->assertRedirect(route('leave.show', $leave))
+            ->assertSessionHas('success');
+
+        $leave->refresh();
+
+        $this->assertSame(45, $leave->duration_minutes);
+        $this->assertSame(0.0, $leave->total_days);
+        $this->assertFalse($leave->balance_deducted);
+    }
+
+    public function test_approving_a_new_request_type_never_deducts_leave_balance(): void
+    {
+        $start = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)->post(route('leave.store'), [
+            'leave_type_id' => $this->tripType->id,
+            'start_date' => $start->toDateString(),
+            'end_date' => $start->toDateString(),
+            'destination' => 'Nhà máy Bình Dương',
+            'reason' => 'Đi công tác kiểm tra dây chuyền sản xuất tại nhà máy.',
+        ]);
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+        $approval = $leave->currentApproval();
+
+        $result = app(ApprovalService::class)->approve($approval, $this->hr, 'Đồng ý');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('approved', $leave->fresh()->status);
+        $this->assertFalse($leave->fresh()->balance_deducted);
+        $this->assertDatabaseCount('leave_balances', 0);
+    }
+
+    private function makeRole(string $slug, array $permissions): Role
+    {
+        $role = Role::create(['slug' => $slug, 'name' => ucfirst($slug)]);
+
+        $role->permissions()->attach(
+            collect($permissions)->map(fn (string $slug) => Permission::firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug]
+            )->id)
+        );
+
+        return $role;
+    }
+
+    private function makeUser(string $email, Role $role, string $name): User
+    {
+        return User::create([
+            'role_id' => $role->id,
+            'name' => $name,
+            'email' => $email,
+            'password' => bcrypt('Password@123'),
+            'position' => 'Nhân viên',
+            'active' => true,
+            'status' => 'active',
+        ]);
+    }
+}

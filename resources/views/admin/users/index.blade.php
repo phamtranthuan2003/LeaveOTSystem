@@ -66,7 +66,7 @@
         </div>
         <div class="field">
             <label for="department_id">Phòng ban</label>
-            <select id="department_id" name="department_id" class="select">
+            <select id="department_id" name="department_id" class="select" data-searchable data-search-placeholder="Tìm phòng ban…">
                 <option value="">Tất cả</option>
                 @foreach ($departments as $department)
                     <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->name }}</option>

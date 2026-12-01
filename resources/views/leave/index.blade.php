@@ -99,7 +99,7 @@
         </div>
         <div class="field">
             <label for="leave_type_id">Loại phép</label>
-            <select id="leave_type_id" name="leave_type_id" class="select">
+            <select id="leave_type_id" name="leave_type_id" class="select" data-searchable data-search-placeholder="Tìm loại phép…">
                 <option value="">Tất cả</option>
                 @foreach ($leaveTypes as $type)
                     <option value="{{ $type->id }}" @selected((string) request('leave_type_id') === (string) $type->id)>{{ $type->name }}</option>
@@ -118,7 +118,7 @@
         @if ($scope === 'all')
             <div class="field">
                 <label for="department_id">Phòng ban</label>
-                <select id="department_id" name="department_id" class="select">
+                <select id="department_id" name="department_id" class="select" data-searchable data-search-placeholder="Tìm phòng ban…">
                     <option value="">Tất cả</option>
                     @foreach ($departments as $department)
                         <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->name }}</option>
@@ -167,6 +167,8 @@
                             @php
                                 $meta = status_meta($leave->status);
                                 $pendingApproval = $leave->approvals->firstWhere('status', 'pending');
+                                $category = $leave->leaveType?->category ?: 'leave';
+                                $singleDay = in_array($category, ['late_early', 'forgot_attendance'], true);
                             @endphp
                             <tr>
                                 <td>
@@ -197,10 +199,29 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="cell-main" style="font-size: 13px">{{ vn_date($leave->start_date, 'd/m') }} – {{ vn_date($leave->end_date, 'd/m/Y') }}</div>
-                                    <div class="cell-sub">{{ working_day_label($leave->day_type) }}</div>
+                                    @if ($singleDay)
+                                        <div class="cell-main" style="font-size: 13px">{{ vn_date($leave->start_date, 'd/m/Y') }}</div>
+                                        <div class="cell-sub">
+                                            @if ($category === 'late_early')
+                                                {{ $leave->start_time ? substr($leave->start_time, 0, 5) : '—' }} – {{ $leave->end_time ? substr($leave->end_time, 0, 5) : '—' }}
+                                            @else
+                                                {{ attendance_side_label($leave->attendance_side) }}
+                                            @endif
+                                        </div>
+                                    @else
+                                        <div class="cell-main" style="font-size: 13px">{{ vn_date($leave->start_date, 'd/m') }} – {{ vn_date($leave->end_date, 'd/m/Y') }}</div>
+                                        <div class="cell-sub">{{ $category === 'business_trip' ? ($leave->destination ?: 'Công tác') : working_day_label($leave->day_type) }}</div>
+                                    @endif
                                 </td>
-                                <td><span class="num">{{ rtrim(rtrim(number_format($leave->total_days, 1, ',', '.'), '0'), ',') }}</span> <span class="text-xs muted">ngày</span></td>
+                                <td>
+                                    @if ($category === 'late_early')
+                                        <span class="num">{{ minutes_label($leave->duration_minutes) }}</span>
+                                    @elseif ($category === 'forgot_attendance')
+                                        <span class="text-sm muted">—</span>
+                                    @else
+                                        <span class="num">{{ rtrim(rtrim(number_format($leave->total_days, 1, ',', '.'), '0'), ',') }}</span> <span class="text-xs muted">ngày</span>
+                                    @endif
+                                </td>
                                 <td><span class="badge badge-{{ $meta['tone'] }}">{{ $meta['label'] }}</span></td>
                                 <td>
                                     @if ($leave->status === 'pending' && $pendingApproval)

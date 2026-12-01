@@ -23,7 +23,7 @@
         </div>
         <div class="field">
             <label for="actor">Người thao tác</label>
-            <select id="actor" name="actor" class="select">
+            <select id="actor" name="actor" class="select" data-searchable data-search-placeholder="Tìm nhân viên…">
                 <option value="">Tất cả</option>
                 @foreach ($actors as $actor)
                     <option value="{{ $actor->id }}" @selected((string) request('actor') === (string) $actor->id)>{{ $actor->name }}</option>

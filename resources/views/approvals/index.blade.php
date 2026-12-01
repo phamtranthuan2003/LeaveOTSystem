@@ -71,6 +71,8 @@
             $isLeaveDoc = $doc instanceof \App\Models\LeaveRequest;
             $docMeta = status_meta($doc->status);
             $docApprovals = $doc->approvals->sortBy('step');
+            $docCategory = $isLeaveDoc ? ($doc->leaveType?->category ?: 'leave') : null;
+            $docSingleDay = in_array($docCategory, ['late_early', 'forgot_attendance'], true);
         @endphp
         <div class="card mb-20">
             <div class="card-body">
@@ -89,7 +91,7 @@
                         </div>
                     </div>
                     <div class="flex gap-8 items-center ml-auto flex-wrap">
-                        <span class="badge badge-{{ $isLeaveDoc ? 'info' : 'orange' }} no-dot">{{ $isLeaveDoc ? 'Đơn nghỉ phép' : 'Đơn OT' }}</span>
+                        <span class="badge badge-{{ $isLeaveDoc ? 'info' : 'orange' }} no-dot">{{ $isLeaveDoc ? ($doc->leaveType?->categoryLabel() ?? 'Nghỉ phép') : 'Đơn OT' }}</span>
                         <span class="badge badge-warning">Bước {{ $doc->current_step }}/{{ $doc->total_steps }}</span>
                         @if ($isAdmin && $approval->approver_id !== $user->id)
                             <span class="badge badge-muted no-dot">Người duyệt: {{ $approval->approver?->isRole('hr') ? 'Bộ phận HR' : ($approval->approver?->name ?? '—') }}</span>
@@ -102,20 +104,53 @@
                     @if ($isLeaveDoc)
                         <div class="grid grid-4" style="gap: 12px">
                             <div class="kv-item">
-                                <div class="k">Loại nghỉ</div>
-                                <div class="v">{{ $doc->leaveType?->name }}</div>
+                                <div class="k">Loại đơn</div>
+                                <div class="v">{{ $doc->leaveType?->name }} · {{ $doc->leaveType?->categoryLabel() }}</div>
                             </div>
                             <div class="kv-item">
-                                <div class="k">Thời gian nghỉ</div>
-                                <div class="v">{{ vn_date($doc->start_date, 'd/m') }} – {{ vn_date($doc->end_date, 'd/m/Y') }}</div>
+                                <div class="k">{{ $docSingleDay ? 'Ngày' : 'Thời gian' }}</div>
+                                <div class="v">
+                                    @if ($docSingleDay)
+                                        {{ vn_date($doc->start_date, 'd/m/Y') }}
+                                        @if ($docCategory === 'late_early' && $doc->start_time)
+                                            <span class="muted">· {{ substr($doc->start_time, 0, 5) }} – {{ $doc->end_time ? substr($doc->end_time, 0, 5) : '' }}</span>
+                                        @endif
+                                    @else
+                                        {{ vn_date($doc->start_date, 'd/m') }} – {{ vn_date($doc->end_date, 'd/m/Y') }}
+                                    @endif
+                                </div>
                             </div>
                             <div class="kv-item">
-                                <div class="k">Số ngày</div>
-                                <div class="v">{{ days_label($doc->total_days) }} · {{ working_day_label($doc->day_type) }}</div>
+                                <div class="k">{{ $docCategory === 'leave' ? 'Số ngày' : ($docCategory === 'business_trip' ? 'Số ngày công tác' : 'Chi tiết') }}</div>
+                                <div class="v">
+                                    @if ($docCategory === 'leave')
+                                        {{ days_label($doc->total_days) }} · {{ working_day_label($doc->day_type) }}
+                                    @elseif ($docCategory === 'late_early')
+                                        {{ minutes_label($doc->duration_minutes) }}
+                                    @elseif ($docCategory === 'business_trip')
+                                        {{ days_label($doc->total_days) }}
+                                    @else
+                                        {{ attendance_side_label($doc->attendance_side) }}
+                                    @endif
+                                </div>
                             </div>
                             <div class="kv-item">
-                                <div class="k">Bàn giao cho</div>
-                                <div class="v">{{ $doc->handover?->name ?? 'Không chỉ định' }}</div>
+                                <div class="k">{{ $docCategory === 'business_trip' ? 'Nơi công tác' : ($docCategory === 'forgot_attendance' ? 'Giờ thực tế' : 'Bàn giao cho') }}</div>
+                                <div class="v">
+                                    @if ($docCategory === 'business_trip')
+                                        {{ $doc->destination ?: '—' }}
+                                    @elseif ($docCategory === 'forgot_attendance')
+                                        @if (in_array($doc->attendance_side, ['in', 'both'], true))
+                                            Vào {{ $doc->start_time ? substr($doc->start_time, 0, 5) : '—' }}
+                                        @endif
+                                        @if ($doc->attendance_side === 'both')<span class="muted"> · </span>@endif
+                                        @if (in_array($doc->attendance_side, ['out', 'both'], true))
+                                            Ra {{ $doc->end_time ? substr($doc->end_time, 0, 5) : '—' }}
+                                        @endif
+                                    @else
+                                        {{ $doc->handover?->name ?? 'Không chỉ định' }}
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     @else
@@ -142,6 +177,18 @@
                         <span class="text-xs muted strong" style="text-transform: uppercase; letter-spacing: .06em">Lý do / Nội dung</span>
                         <div class="text-sm" style="margin-top: 3px">{{ $doc->reason }}</div>
                     </div>
+                    @if (! $isLeaveDoc && $doc->attachment)
+                        <div class="mt-12">
+                            <span class="text-xs muted strong" style="text-transform: uppercase; letter-spacing: .06em">Hình ảnh minh chứng</span>
+                            <div style="margin-top: 5px">
+                                <a href="{{ asset($doc->attachment) }}" target="_blank" rel="noopener" class="chip" style="padding: 7px 10px">
+                                    <svg class="icon"><use href="#i-clip"></use></svg>
+                                    {{ basename($doc->attachment) }}
+                                    <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+                                </a>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="flex items-center gap-12 flex-wrap mt-16">
@@ -199,7 +246,7 @@
                         Từ chối
                     </button>
                     <form method="POST" action="{{ route('approvals.approve', $approval) }}"
-                          data-confirm="Duyệt {{ $isLeaveDoc ? 'đơn nghỉ phép' : 'đơn OT' }} {{ $doc->code }}?">
+                          data-confirm="Duyệt đơn {{ $doc->code }}?">
                         @csrf
                         <button type="submit" class="btn btn-success btn-sm">
                             <svg class="icon"><use href="#i-check"></use></svg>

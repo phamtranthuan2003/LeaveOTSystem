@@ -161,3 +161,30 @@ if (!function_exists('days_label')) {
         return rtrim(rtrim(number_format($d, 1, ',', '.'), '0'), ',') . ' ngày';
     }
 }
+
+if (!function_exists('minutes_label')) {
+    function minutes_label($minutes): string
+    {
+        $m = max(0, (int) $minutes);
+        $hours = intdiv($m, 60);
+        $rest = $m % 60;
+
+        if ($hours === 0) {
+            return $rest . ' phút';
+        }
+
+        return $rest === 0 ? $hours . ' giờ' : $hours . ' giờ ' . $rest . ' phút';
+    }
+}
+
+if (!function_exists('attendance_side_label')) {
+    function attendance_side_label(?string $side): string
+    {
+        return match ($side) {
+            'in' => 'Quên chấm công vào',
+            'out' => 'Quên chấm công ra',
+            'both' => 'Quên cả vào và ra',
+            default => '—',
+        };
+    }
+}

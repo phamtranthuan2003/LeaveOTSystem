@@ -14,25 +14,62 @@
     </tr>
 
     @if ($isLeave)
+        @php
+            $emailCategory = $requestable->leaveType?->category ?: 'leave';
+            $emailSingleDay = in_array($emailCategory, ['late_early', 'forgot_attendance'], true);
+        @endphp
         <tr>
-            <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Loại nghỉ</td>
-            <td style="padding: 10px 14px; font-size: 14px;">{{ $requestable->leaveType?->name ?? '—' }}</td>
+            <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Loại đơn</td>
+            <td style="padding: 10px 14px; font-size: 14px;">{{ $requestable->leaveType?->name ?? '—' }} ({{ $requestable->leaveType?->categoryLabel() }})</td>
         </tr>
         <tr>
-            <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Thời gian</td>
+            <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">{{ $emailSingleDay ? 'Ngày' : 'Thời gian' }}</td>
             <td style="padding: 10px 14px; font-size: 14px;">
                 {{ vn_date($requestable->start_date) }}
-                @if ($requestable->start_date?->ne($requestable->end_date))
+                @if (! $emailSingleDay && $requestable->start_date?->ne($requestable->end_date))
                     – {{ vn_date($requestable->end_date) }}
                 @endif
             </td>
         </tr>
-        <tr>
-            <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Số ngày</td>
-            <td style="padding: 10px 14px; font-size: 14px;">
-                {{ days_label($requestable->total_days) }} ({{ working_day_label($requestable->day_type) }})
-            </td>
-        </tr>
+        @if ($emailCategory === 'leave')
+            <tr>
+                <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Số ngày</td>
+                <td style="padding: 10px 14px; font-size: 14px;">
+                    {{ days_label($requestable->total_days) }} ({{ working_day_label($requestable->day_type) }})
+                </td>
+            </tr>
+        @elseif ($emailCategory === 'late_early')
+            <tr>
+                <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Khung giờ</td>
+                <td style="padding: 10px 14px; font-size: 14px;">
+                    {{ $requestable->start_time ? substr($requestable->start_time, 0, 5) : '—' }}
+                    – {{ $requestable->end_time ? substr($requestable->end_time, 0, 5) : '—' }}
+                    ({{ minutes_label($requestable->duration_minutes) }})
+                </td>
+            </tr>
+        @elseif ($emailCategory === 'business_trip')
+            <tr>
+                <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Số ngày công tác</td>
+                <td style="padding: 10px 14px; font-size: 14px;">{{ days_label($requestable->total_days) }}</td>
+            </tr>
+            <tr>
+                <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Nơi công tác</td>
+                <td style="padding: 10px 14px; font-size: 14px;">{{ $requestable->destination ?: '—' }}</td>
+            </tr>
+        @elseif ($emailCategory === 'forgot_attendance')
+            <tr>
+                <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Chấm công</td>
+                <td style="padding: 10px 14px; font-size: 14px;">
+                    {{ attendance_side_label($requestable->attendance_side) }}
+                    @if (in_array($requestable->attendance_side, ['in', 'both'], true))
+                        · Vào {{ $requestable->start_time ? substr($requestable->start_time, 0, 5) : '—' }}
+                    @endif
+                    @if (in_array($requestable->attendance_side, ['out', 'both'], true))
+                        · Ra {{ $requestable->end_time ? substr($requestable->end_time, 0, 5) : '—' }}
+                    @endif
+                </td>
+            </tr>
+        @endif
     @else
         <tr>
             <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Ngày OT</td>

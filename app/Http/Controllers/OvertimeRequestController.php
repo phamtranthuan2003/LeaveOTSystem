@@ -7,6 +7,7 @@ use App\Models\Holiday;
 use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\ApprovalService;
+use App\Services\AttachmentStorage;
 use App\Services\LeaveCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -91,9 +92,14 @@ class OvertimeRequestController extends Controller
             'end_time' => ['required', 'date_format:H:i'],
             'project' => ['nullable', 'string', 'max:150'],
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'attachment' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ], [
             'ot_date.after_or_equal' => 'Ngày đăng ký OT không được ở quá khứ.',
             'reason.min' => 'Vui lòng mô tả nội dung công việc tối thiểu 10 ký tự.',
+            'attachment.required' => 'Vui lòng đính kèm hình ảnh minh chứng cho đơn OT.',
+            'attachment.image' => 'Tệp đính kèm phải là hình ảnh (JPG, PNG hoặc WEBP).',
+            'attachment.mimes' => 'Hình ảnh đính kèm phải có định dạng JPG, PNG hoặc WEBP.',
+            'attachment.max' => 'Hình ảnh đính kèm tối đa 5MB.',
         ]);
 
         $otType = $calculator->detectOtType(Carbon::parse($data['ot_date']));
@@ -138,9 +144,13 @@ class OvertimeRequestController extends Controller
             return back()->withInput()->withErrors(['start_time' => 'Bạn đã có đơn OT trùng khung giờ này.']);
         }
 
-        $ot = DB::transaction(function () use ($data, $user, $hours, $startTime, $endTime, $otType, $calculator) {
+        $code = OvertimeRequest::nextCode();
+        $attachmentPath = app(AttachmentStorage::class)
+            ->store($request->file('attachment'), 'overtime', $code, $user);
+
+        $ot = DB::transaction(function () use ($data, $user, $hours, $startTime, $endTime, $otType, $calculator, $attachmentPath, $code) {
             return OvertimeRequest::create([
-                'code' => OvertimeRequest::nextCode(),
+                'code' => $code,
                 'user_id' => $user->id,
                 'ot_date' => $data['ot_date'],
                 'start_time' => $startTime,
@@ -150,6 +160,7 @@ class OvertimeRequestController extends Controller
                 'multiplier' => $calculator->otRate($otType),
                 'project' => $data['project'] ?? null,
                 'reason' => $data['reason'],
+                'attachment' => $attachmentPath,
                 'status' => 'pending',
             ]);
         });
@@ -158,6 +169,7 @@ class OvertimeRequestController extends Controller
             $steps = $approvals->submit($ot, 'overtime');
         } catch (\RuntimeException $e) {
             $ot->delete();
+            @unlink(public_path($attachmentPath));
 
             return back()->withInput()->withErrors(['approval' => $e->getMessage()]);
         }

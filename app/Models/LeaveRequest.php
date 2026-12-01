@@ -10,6 +10,7 @@ class LeaveRequest extends Model
 {
     protected $fillable = [
         'code', 'user_id', 'leave_type_id', 'start_date', 'end_date', 'day_type',
+        'start_time', 'end_time', 'duration_minutes', 'destination', 'attendance_side',
         'total_days', 'reason', 'handover_to', 'attachment', 'status', 'current_step',
         'total_steps', 'balance_deducted', 'decided_at',
     ];
@@ -20,6 +21,7 @@ class LeaveRequest extends Model
         'decided_at'       => 'datetime',
         'balance_deducted' => 'boolean',
         'total_days'       => 'float',
+        'duration_minutes' => 'integer',
     ];
 
     public function user(): BelongsTo

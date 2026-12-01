@@ -63,7 +63,7 @@
         </div>
         <div class="field">
             <label for="department_id">Phòng ban</label>
-            <select id="department_id" name="department_id" class="select">
+            <select id="department_id" name="department_id" class="select" data-searchable data-search-placeholder="Tìm phòng ban…">
                 <option value="">Tất cả</option>
                 @foreach ($departments as $department)
                     <option value="{{ $department->id }}" @selected($filters['department_id'] === $department->id)>{{ $department->name }}</option>
@@ -83,7 +83,7 @@
         @if ($isLeave)
             <div class="field">
                 <label for="leave_type_id">Loại phép</label>
-                <select id="leave_type_id" name="leave_type_id" class="select">
+                <select id="leave_type_id" name="leave_type_id" class="select" data-searchable data-search-placeholder="Tìm loại phép…">
                     <option value="">Tất cả</option>
                     @foreach ($leaveTypes as $type)
                         <option value="{{ $type->id }}" @selected($filters['leave_type_id'] === $type->id)>{{ $type->name }}</option>
@@ -316,6 +316,8 @@
                             @php
                                 $meta = status_meta($item->status);
                                 $docIsLeave = $item instanceof \App\Models\LeaveRequest;
+                                $itemCategory = $docIsLeave ? ($item->leaveType?->category ?: 'leave') : null;
+                                $itemSingleDay = in_array($itemCategory, ['late_early', 'forgot_attendance'], true);
                             @endphp
                             <tr>
                                 <td class="cell-main">{{ $item->code }}</td>
@@ -328,8 +330,22 @@
                                             {{ $item->leaveType?->name }}
                                         </span>
                                     </td>
-                                    <td>{{ vn_date($item->start_date, 'd/m') }} – {{ vn_date($item->end_date, 'd/m/Y') }}</td>
-                                    <td class="num">{{ rtrim(rtrim(number_format($item->total_days, 1, ',', '.'), '0'), ',') }}</td>
+                                    <td>
+                                        @if ($itemSingleDay)
+                                            {{ vn_date($item->start_date, 'd/m/Y') }}
+                                        @else
+                                            {{ vn_date($item->start_date, 'd/m') }} – {{ vn_date($item->end_date, 'd/m/Y') }}
+                                        @endif
+                                    </td>
+                                    <td class="num">
+                                        @if ($itemCategory === 'late_early')
+                                            {{ minutes_label($item->duration_minutes) }}
+                                        @elseif ($itemCategory === 'forgot_attendance')
+                                            —
+                                        @else
+                                            {{ rtrim(rtrim(number_format($item->total_days, 1, ',', '.'), '0'), ',') }}
+                                        @endif
+                                    </td>
                                 @else
                                     <td>{{ vn_date($item->ot_date, 'd/m/Y') }}</td>
                                     <td>{{ substr($item->start_time, 0, 5) }} – {{ substr($item->end_time, 0, 5) }}</td>

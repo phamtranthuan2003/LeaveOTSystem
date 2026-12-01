@@ -22,7 +22,7 @@
         </div>
         <div class="field">
             <label for="leave_type_id">Loại phép</label>
-            <select id="leave_type_id" name="leave_type_id" class="select">
+            <select id="leave_type_id" name="leave_type_id" class="select" data-searchable data-search-placeholder="Tìm loại phép…">
                 @foreach ($leaveTypes as $type)
                     <option value="{{ $type->id }}" @selected($selectedType?->id === $type->id)>{{ $type->name }}</option>
                 @endforeach
@@ -30,7 +30,7 @@
         </div>
         <div class="field">
             <label for="department_id">Phòng ban</label>
-            <select id="department_id" name="department_id" class="select">
+            <select id="department_id" name="department_id" class="select" data-searchable data-search-placeholder="Tìm phòng ban…">
                 <option value="">Tất cả</option>
                 @foreach ($departments as $department)
                     <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->name }}</option>

@@ -10,6 +10,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\ApprovalService;
+use App\Services\AttachmentStorage;
 use App\Services\AuditLogger;
 use App\Services\LeaveCalculator;
 use Carbon\Carbon;
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class LeaveRequestController extends Controller
@@ -70,7 +71,7 @@ class LeaveRequestController extends Controller
         $user = $request->user();
         $year = now()->year;
 
-        $leaveTypes = LeaveType::where('active', true)->orderBy('id')->get();
+        $leaveTypes = LeaveType::where('active', true)->availableFor($user)->orderBy('id')->get();
         $balances = $leaveTypes->mapWithKeys(fn (LeaveType $type) => [
             $type->id => $user->leaveBalance($type->id, LeaveBalance::yearFor($type, now())),
         ]);
@@ -99,6 +100,7 @@ class LeaveRequestController extends Controller
 
         $leaveTypes = LeaveType::query()
             ->where(fn ($q) => $q->where('active', true)->orWhere('id', $leave->leave_type_id))
+            ->availableFor($user)
             ->orderBy('id')
             ->get();
 
@@ -133,85 +135,27 @@ class LeaveRequestController extends Controller
                 ->with('error', 'Đơn đã được xử lý, không thể chỉnh sửa.');
         }
 
-        $data = $request->validate([
-            'leave_type_id' => ['required', 'exists:leave_types,id'],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'day_type' => ['required', 'in:full,morning,afternoon'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
-            'handover_to' => ['nullable', 'exists:users,id'],
-            'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:5120'],
-        ], [
-            'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
-            'reason.min' => 'Vui lòng nhập lý do nghỉ tối thiểu 10 ký tự.',
-            'attachment.mimes' => 'Tệp đính kèm phải là PDF, JPG, PNG, DOC hoặc DOCX.',
-            'attachment.max' => 'Tệp đính kèm tối đa 5MB.',
-        ]);
-
-        $leaveType = LeaveType::find($data['leave_type_id']);
+        $leaveType = LeaveType::find($request->input('leave_type_id'));
 
         if (! $leaveType || (! $leaveType->active && (int) $leaveType->id !== (int) $leave->leave_type_id)) {
-            return back()->withInput()->withErrors(['leave_type_id' => 'Loại nghỉ phép không còn hiệu lực.']);
+            return back()->withInput()->withErrors(['leave_type_id' => 'Loại đơn không còn hiệu lực.']);
         }
 
-        if ($data['day_type'] !== 'full' && $data['start_date'] !== $data['end_date']) {
-            return back()->withInput()->withErrors(['day_type' => 'Nghỉ nửa ngày chỉ áp dụng cho đơn trong cùng một ngày.']);
+        if (! $owner->canUseLeaveType($leaveType)) {
+            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage($owner)]);
         }
 
-        if ((int) ($data['handover_to'] ?? 0) === (int) $owner->id) {
-            return back()->withInput()->withErrors(['handover_to' => 'Không thể chọn chính người nghỉ làm người bàn giao.']);
-        }
-
-        if (! empty($data['handover_to'])) {
-            $handover = User::find($data['handover_to']);
-
-            if (! $owner->department_id || (int) $handover?->department_id !== (int) $owner->department_id) {
-                return back()->withInput()->withErrors(['handover_to' => 'Người nhận bàn giao phải cùng phòng ban với người nghỉ.']);
-            }
-        }
-
-        if ($leaveType->requires_attachment && ! $request->hasFile('attachment') && ! $oldAttachment) {
-            return back()->withInput()->withErrors(['attachment' => 'Loại nghỉ này yêu cầu tệp đính kèm (ví dụ giấy khám bệnh).']);
-        }
-
-        $start = Carbon::parse($data['start_date'])->startOfDay();
-        $end = Carbon::parse($data['end_date'])->startOfDay();
-        $totalDays = $calculator->workingDays($start, $end, $data['day_type']);
-
-        if ($totalDays <= 0) {
-            return back()->withInput()->withErrors(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc (Chủ nhật, ngày lễ hoặc buổi chiều Thứ 7).']);
-        }
-
-        $overlap = LeaveRequest::where('user_id', $owner->id)
-            ->where('id', '!=', $leave->id)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('start_date', '<=', $end)
-            ->whereDate('end_date', '>=', $start)
-            ->exists();
-
-        if ($overlap) {
-            return back()->withInput()->withErrors(['start_date' => 'Người nghỉ đã có đơn trùng khoảng thời gian này.']);
-        }
+        $data = $this->prepareRequestData($request, $owner, $leaveType, $calculator, $leave);
 
         $newAttachmentPath = null;
 
         if ($request->hasFile('attachment')) {
-            $file = $request->file('attachment');
-            $filename = now()->format('YmdHis').'_'.Str::random(8).'.'.$file->getClientOriginalExtension();
-            $file->move(public_path('uploads/attachments'), $filename);
-            $newAttachmentPath = 'uploads/attachments/'.$filename;
+            $newAttachmentPath = app(AttachmentStorage::class)
+                ->store($request->file('attachment'), 'leave', $leave->code, $owner);
         }
 
         try {
-            $approvals->updateLeaveRequest($leave, [
-                'leave_type_id' => $leaveType->id,
-                'start_date' => $data['start_date'],
-                'end_date' => $data['end_date'],
-                'day_type' => $data['day_type'],
-                'reason' => $data['reason'],
-                'handover_to' => $data['handover_to'] ?? null,
-                'attachment' => $newAttachmentPath ?? $oldAttachment,
-            ], $totalDays);
+            $approvals->updateLeaveRequest($leave, $data + ['attachment' => $newAttachmentPath ?? $oldAttachment], (float) $data['total_days']);
         } catch (\RuntimeException $e) {
             if ($newAttachmentPath && file_exists(public_path($newAttachmentPath))) {
                 @unlink(public_path($newAttachmentPath));
@@ -231,107 +175,52 @@ class LeaveRequestController extends Controller
         }
 
         return redirect()->route('leave.show', $leave)
-            ->with('success', "Đã cập nhật đơn nghỉ {$leave->code}.");
+            ->with('success', "Đã cập nhật {$leaveType->requestLabel()} {$leave->code}.");
     }
 
     public function store(Request $request, LeaveCalculator $calculator, ApprovalService $approvals): RedirectResponse
     {
         $user = $request->user();
 
-        $data = $request->validate([
-            'leave_type_id' => ['required', 'exists:leave_types,id'],
-            'start_date' => ['required', 'date', 'after_or_equal:today'],
-            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'day_type' => ['required', 'in:full,morning,afternoon'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
-            'handover_to' => ['nullable', 'exists:users,id'],
-            'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:5120'],
-        ], [
-            'start_date.after_or_equal' => 'Ngày bắt đầu nghỉ không được ở quá khứ.',
-            'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
-            'reason.min' => 'Vui lòng nhập lý do nghỉ tối thiểu 10 ký tự.',
-            'attachment.mimes' => 'Tệp đính kèm phải là PDF, JPG, PNG, DOC hoặc DOCX.',
-            'attachment.max' => 'Tệp đính kèm tối đa 5MB.',
-        ]);
+        $leaveType = LeaveType::find($request->input('leave_type_id'));
 
-        $leaveType = LeaveType::where('active', true)->find($data['leave_type_id']);
-
-        if (! $leaveType) {
-            return back()->withInput()->withErrors(['leave_type_id' => 'Loại nghỉ phép không còn hiệu lực.']);
+        if (! $leaveType || ! $leaveType->active) {
+            return back()->withInput()->withErrors(['leave_type_id' => 'Loại đơn không còn hiệu lực.']);
         }
 
-        if ($data['day_type'] !== 'full' && $data['start_date'] !== $data['end_date']) {
-            return back()->withInput()->withErrors(['day_type' => 'Nghỉ nửa ngày chỉ áp dụng cho đơn trong cùng một ngày.']);
+        if (! $user->canUseLeaveType($leaveType)) {
+            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage($user)]);
         }
 
-        if (($data['handover_to'] ?? null) == $user->id) {
-            return back()->withInput()->withErrors(['handover_to' => 'Không thể chọn chính mình làm người bàn giao.']);
-        }
+        $data = $this->prepareRequestData($request, $user, $leaveType, $calculator, null);
 
-        if (! empty($data['handover_to'])) {
-            $handover = User::find($data['handover_to']);
-
-            if (! $user->department_id || (int) $handover?->department_id !== (int) $user->department_id) {
-                return back()->withInput()->withErrors(['handover_to' => 'Người nhận bàn giao phải cùng phòng ban với bạn.']);
-            }
-        }
-
-        if ($leaveType->requires_attachment && ! $request->hasFile('attachment')) {
-            return back()->withInput()->withErrors(['attachment' => 'Loại nghỉ này yêu cầu tệp đính kèm (ví dụ giấy khám bệnh).']);
-        }
-
-        $start = Carbon::parse($data['start_date'])->startOfDay();
-        $end = Carbon::parse($data['end_date'])->startOfDay();
-        $totalDays = $calculator->workingDays($start, $end, $data['day_type']);
-
-        if ($totalDays <= 0) {
-            return back()->withInput()->withErrors(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc (Chủ nhật, ngày lễ hoặc buổi chiều Thứ 7).']);
-        }
-
-        $overlap = LeaveRequest::where('user_id', $user->id)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('start_date', '<=', $end)
-            ->whereDate('end_date', '>=', $start)
-            ->exists();
-
-        if ($overlap) {
-            return back()->withInput()->withErrors(['start_date' => 'Bạn đã có đơn nghỉ trùng khoảng thời gian này.']);
-        }
-
-        if ($leaveType->deduct_balance) {
+        if ($leaveType->isLeaveCategory() && $leaveType->deduct_balance) {
+            $start = Carbon::parse($data['start_date']);
             $balance = $user->leaveBalance($leaveType->id, LeaveBalance::yearFor($leaveType, $start));
             $remaining = $balance
                 ? $balance->remaining()
                 : ($leaveType->isAnnual() ? 0.0 : (float) $leaveType->default_days);
 
-            if ($totalDays > $remaining) {
+            if ((float) $data['total_days'] > $remaining) {
                 return back()->withInput()->withErrors([
-                    'leave_type_id' => "Quỹ phép không đủ: còn {$remaining} ngày, đơn cần {$totalDays} ngày.",
+                    'leave_type_id' => "Quỹ phép không đủ: còn {$remaining} ngày, đơn cần {$data['total_days']} ngày.",
                 ]);
             }
         }
 
+        $code = LeaveRequest::nextCode();
         $attachmentPath = null;
 
         if ($request->hasFile('attachment')) {
-            $file = $request->file('attachment');
-            $filename = now()->format('YmdHis').'_'.Str::random(8).'.'.$file->getClientOriginalExtension();
-            $file->move(public_path('uploads/attachments'), $filename);
-            $attachmentPath = 'uploads/attachments/'.$filename;
+            $attachmentPath = app(AttachmentStorage::class)
+                ->store($request->file('attachment'), 'leave', $code, $user);
         }
 
         try {
-            $leave = DB::transaction(function () use ($data, $user, $totalDays, $attachmentPath) {
-                return LeaveRequest::create([
-                    'code' => LeaveRequest::nextCode(),
+            $leave = DB::transaction(function () use ($data, $user, $attachmentPath, $code) {
+                return LeaveRequest::create($data + [
+                    'code' => $code,
                     'user_id' => $user->id,
-                    'leave_type_id' => $data['leave_type_id'],
-                    'start_date' => $data['start_date'],
-                    'end_date' => $data['end_date'],
-                    'day_type' => $data['day_type'],
-                    'total_days' => $totalDays,
-                    'reason' => $data['reason'],
-                    'handover_to' => $data['handover_to'] ?? null,
                     'attachment' => $attachmentPath,
                     'status' => 'pending',
                 ]);
@@ -339,7 +228,7 @@ class LeaveRequestController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->withInput()->withErrors(['leave_type_id' => 'Không thể tạo đơn nghỉ. Vui lòng thử lại.']);
+            return back()->withInput()->withErrors(['leave_type_id' => 'Không thể tạo đơn. Vui lòng thử lại.']);
         }
 
         try {
@@ -356,7 +245,250 @@ class LeaveRequestController extends Controller
         $this->mailHandover($leave);
 
         return redirect()->route('leave.show', $leave)
-            ->with('success', "Đã gửi đơn nghỉ phép {$leave->code} qua {$steps} bước duyệt.");
+            ->with('success', "Đã gửi {$leaveType->requestLabel()} {$leave->code} qua {$steps} bước duyệt.");
+    }
+
+    /**
+     * Chuẩn hoá & kiểm tra dữ liệu theo nhóm đơn (nghỉ phép, đi muộn/về sớm, công tác, quên chấm công).
+     *
+     * @return array<string, mixed>
+     */
+    protected function prepareRequestData(Request $request, User $owner, LeaveType $type, LeaveCalculator $calculator, ?LeaveRequest $existing): array
+    {
+        $category = in_array($type->category, LeaveType::CATEGORIES, true)
+            ? $type->category
+            : LeaveType::CATEGORY_LEAVE;
+        $isUpdate = $existing !== null;
+
+        $rules = [
+            'leave_type_id' => ['required', 'exists:leave_types,id'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'handover_to' => ['nullable', 'exists:users,id'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:5120'],
+        ];
+
+        $startRules = ['required', 'date'];
+        if (! $isUpdate) {
+            $startRules[] = 'after_or_equal:today';
+        }
+
+        if ($category === LeaveType::CATEGORY_LATE_EARLY) {
+            $rules['start_date'] = $startRules;
+            $rules['start_time'] = ['required', 'date_format:H:i'];
+            $rules['end_time'] = ['required', 'date_format:H:i', 'after:start_time'];
+        } elseif ($category === LeaveType::CATEGORY_BUSINESS_TRIP) {
+            $rules['start_date'] = $startRules;
+            $rules['end_date'] = ['required', 'date', 'after_or_equal:start_date'];
+            $rules['destination'] = ['required', 'string', 'max:150'];
+            $rules['start_time'] = ['nullable', 'date_format:H:i'];
+            $rules['end_time'] = ['nullable', 'date_format:H:i'];
+        } elseif ($category === LeaveType::CATEGORY_FORGOT_ATTENDANCE) {
+            $forgotStart = ['required', 'date', 'before_or_equal:today'];
+            if (! $isUpdate) {
+                $forgotStart[] = 'after_or_equal:'.today()->subDays(30)->toDateString();
+            }
+            $rules['start_date'] = $forgotStart;
+            $rules['attendance_side'] = ['required', 'in:in,out,both'];
+            $rules['start_time'] = ['nullable', 'date_format:H:i'];
+            $rules['end_time'] = ['nullable', 'date_format:H:i'];
+        } else {
+            $rules['start_date'] = $startRules;
+            $rules['end_date'] = ['required', 'date', 'after_or_equal:start_date'];
+            $rules['day_type'] = ['required', 'in:full,morning,afternoon'];
+        }
+
+        $data = $request->validate($rules, $this->requestValidationMessages());
+
+        if ((int) ($data['handover_to'] ?? 0) === (int) $owner->id) {
+            throw ValidationException::withMessages(['handover_to' => 'Không thể chọn chính người tạo đơn làm người bàn giao.']);
+        }
+
+        if (! empty($data['handover_to'])) {
+            $handover = User::find($data['handover_to']);
+
+            if (! $owner->department_id || (int) $handover?->department_id !== (int) $owner->department_id) {
+                throw ValidationException::withMessages(['handover_to' => 'Người nhận bàn giao phải cùng phòng ban.']);
+            }
+        }
+
+        if ($type->requires_attachment && ! $request->hasFile('attachment') && ! $existing?->attachment) {
+            throw ValidationException::withMessages(['attachment' => 'Loại đơn này yêu cầu tệp đính kèm (ví dụ giấy xác nhận).']);
+        }
+
+        $base = [
+            'leave_type_id' => $type->id,
+            'reason' => $data['reason'],
+            'handover_to' => $data['handover_to'] ?? null,
+            'start_time' => null,
+            'end_time' => null,
+            'duration_minutes' => null,
+            'destination' => null,
+            'attendance_side' => null,
+        ];
+
+        if ($category === LeaveType::CATEGORY_LATE_EARLY) {
+            $start = Carbon::parse($data['start_date'])->startOfDay();
+            $minutes = (int) Carbon::createFromFormat('H:i', $data['start_time'])
+                ->diffInMinutes(Carbon::createFromFormat('H:i', $data['end_time']));
+
+            return array_merge($base, [
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->toDateString(),
+                'day_type' => 'full',
+                'total_days' => 0,
+                'start_time' => $data['start_time'],
+                'end_time' => $data['end_time'],
+                'duration_minutes' => $minutes,
+            ]);
+        }
+
+        if ($category === LeaveType::CATEGORY_BUSINESS_TRIP) {
+            $start = Carbon::parse($data['start_date'])->startOfDay();
+            $end = Carbon::parse($data['end_date'])->startOfDay();
+            $startTime = $data['start_time'] ?? null;
+            $endTime = $data['end_time'] ?? null;
+
+            if (($startTime === null) xor ($endTime === null)) {
+                throw ValidationException::withMessages(['end_time' => 'Vui lòng nhập cả giờ bắt đầu và kết thúc, hoặc bỏ trống cả hai.']);
+            }
+
+            if ($startTime !== null && $endTime <= $startTime) {
+                throw ValidationException::withMessages(['end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.']);
+            }
+
+            $totalDays = $calculator->workingDays($start, $end, 'full');
+
+            if ($totalDays <= 0) {
+                throw ValidationException::withMessages(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc.']);
+            }
+
+            $this->assertNoOverlap(
+                $owner, $start, $end, $existing,
+                [LeaveType::CATEGORY_LEAVE, LeaveType::CATEGORY_BUSINESS_TRIP],
+                'Người tạo đơn đã có đơn nghỉ hoặc công tác trùng khoảng thời gian này.'
+            );
+
+            return array_merge($base, [
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+                'day_type' => 'full',
+                'total_days' => $totalDays,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+                'destination' => $data['destination'],
+            ]);
+        }
+
+        if ($category === LeaveType::CATEGORY_FORGOT_ATTENDANCE) {
+            $start = Carbon::parse($data['start_date'])->startOfDay();
+            $side = $data['attendance_side'];
+            $startTime = $data['start_time'] ?? null;
+            $endTime = $data['end_time'] ?? null;
+
+            if (in_array($side, ['in', 'both'], true) && ! $startTime) {
+                throw ValidationException::withMessages(['start_time' => 'Vui lòng nhập giờ vào thực tế.']);
+            }
+
+            if (in_array($side, ['out', 'both'], true) && ! $endTime) {
+                throw ValidationException::withMessages(['end_time' => 'Vui lòng nhập giờ ra thực tế.']);
+            }
+
+            if ($side === 'both' && $startTime && $endTime && $endTime <= $startTime) {
+                throw ValidationException::withMessages(['end_time' => 'Giờ ra phải sau giờ vào.']);
+            }
+
+            $duplicate = LeaveRequest::where('user_id', $owner->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('start_date', $start)
+                ->when($existing, fn ($q) => $q->where('id', '!=', $existing->id))
+                ->whereHas('leaveType', fn ($q) => $q->where('category', LeaveType::CATEGORY_FORGOT_ATTENDANCE))
+                ->where(function ($q) use ($side) {
+                    $q->whereIn('attendance_side', $side === 'both' ? ['in', 'out', 'both'] : [$side, 'both']);
+                })
+                ->exists();
+
+            if ($duplicate) {
+                throw ValidationException::withMessages(['start_date' => 'Người tạo đơn đã có đơn quên chấm công cho ngày này.']);
+            }
+
+            return array_merge($base, [
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->toDateString(),
+                'day_type' => 'full',
+                'total_days' => 0,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+                'attendance_side' => $side,
+            ]);
+        }
+
+        if ($data['day_type'] !== 'full' && $data['start_date'] !== $data['end_date']) {
+            throw ValidationException::withMessages(['day_type' => 'Nghỉ nửa ngày chỉ áp dụng cho đơn trong cùng một ngày.']);
+        }
+
+        $start = Carbon::parse($data['start_date'])->startOfDay();
+        $end = Carbon::parse($data['end_date'])->startOfDay();
+        $totalDays = $calculator->workingDays($start, $end, $data['day_type']);
+
+        if ($totalDays <= 0) {
+            throw ValidationException::withMessages(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc (Chủ nhật, ngày lễ hoặc buổi chiều Thứ 7).']);
+        }
+
+        $this->assertNoOverlap(
+            $owner, $start, $end, $existing,
+            [LeaveType::CATEGORY_LEAVE],
+            'Người tạo đơn đã có đơn nghỉ trùng khoảng thời gian này.'
+        );
+
+        return array_merge($base, [
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'day_type' => $data['day_type'],
+            'total_days' => $totalDays,
+        ]);
+    }
+
+    /**
+     * @param  array<int, string>  $categories
+     */
+    protected function assertNoOverlap(User $owner, Carbon $start, Carbon $end, ?LeaveRequest $existing, array $categories, string $message): void
+    {
+        $query = LeaveRequest::where('user_id', $owner->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->whereHas('leaveType', fn ($q) => $q->whereIn('category', $categories));
+
+        if ($existing) {
+            $query->where('id', '!=', $existing->id);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages(['start_date' => $message]);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function requestValidationMessages(): array
+    {
+        return [
+            'start_date.after_or_equal' => 'Ngày không nằm trong khoảng thời gian được phép gửi đơn.',
+            'start_date.before_or_equal' => 'Ngày không được ở tương lai.',
+            'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
+            'start_time.required' => 'Vui lòng nhập giờ bắt đầu.',
+            'start_time.date_format' => 'Giờ phải có định dạng HH:MM.',
+            'end_time.required' => 'Vui lòng nhập giờ kết thúc.',
+            'end_time.date_format' => 'Giờ phải có định dạng HH:MM.',
+            'end_time.after' => 'Giờ kết thúc phải sau giờ bắt đầu.',
+            'destination.required' => 'Vui lòng nhập nơi công tác.',
+            'attendance_side.required' => 'Vui lòng chọn nội dung quên chấm công.',
+            'attendance_side.in' => 'Nội dung quên chấm công không hợp lệ.',
+            'reason.min' => 'Vui lòng nhập lý do tối thiểu 10 ký tự.',
+            'attachment.mimes' => 'Tệp đính kèm phải là PDF, JPG, PNG, DOC hoặc DOCX.',
+            'attachment.max' => 'Tệp đính kèm tối đa 5MB.',
+        ];
     }
 
     protected function mailHandover(LeaveRequest $leave): void
@@ -429,6 +561,13 @@ class LeaveRequestController extends Controller
 
         return redirect()->route('leave.index', ['scope' => $scope])
             ->with('success', "Đã xoá đơn nghỉ {$code}.");
+    }
+
+    protected function leaveTypeNotAllowedMessage(User $user): string
+    {
+        return $user->isIntern()
+            ? 'Thực tập sinh chỉ được chọn nghỉ không lương, đi muộn / về sớm hoặc đi công tác.'
+            : 'Thử việc không được chọn đơn nghỉ phép năm.';
     }
 
     protected function canEditLeave(User $user, LeaveRequest $leave): bool

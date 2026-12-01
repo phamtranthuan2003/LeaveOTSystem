@@ -110,6 +110,17 @@
 
                     <div class="section-title">Nội dung công việc</div>
                     <div class="note-box">{{ $overtime->reason }}</div>
+
+                    @if ($overtime->attachment)
+                        <div class="mt-16">
+                            <div class="section-title">Hình ảnh minh chứng</div>
+                            <a href="{{ asset($overtime->attachment) }}" target="_blank" rel="noopener" class="chip" style="padding: 9px 12px">
+                                <svg class="icon"><use href="#i-clip"></use></svg>
+                                {{ basename($overtime->attachment) }}
+                                <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+                            </a>
+                        </div>
+                    @endif
                 </div>
             </div>
 

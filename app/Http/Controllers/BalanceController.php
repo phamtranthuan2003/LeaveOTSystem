@@ -37,6 +37,7 @@ class BalanceController extends Controller
         $usage = LeaveRequest::with('leaveType')
             ->where('user_id', $user->id)
             ->where('status', 'approved')
+            ->whereHas('leaveType', fn ($q) => $q->where('category', 'leave'))
             ->whereYear('start_date', $year)
             ->get()
             ->groupBy('leave_type_id')
@@ -50,6 +51,7 @@ class BalanceController extends Controller
 
         $history = LeaveRequest::with('leaveType')
             ->where('user_id', $user->id)
+            ->whereHas('leaveType', fn ($q) => $q->where('category', 'leave'))
             ->whereYear('start_date', $year)
             ->latest()
             ->paginate(8)

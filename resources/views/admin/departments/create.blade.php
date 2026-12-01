@@ -49,7 +49,7 @@
                         </div>
                         <div class="field">
                             <label for="parent_id">Đơn vị cấp trên</label>
-                            <select id="parent_id" name="parent_id" class="select">
+                            <select id="parent_id" name="parent_id" class="select" data-searchable data-search-placeholder="Tìm đơn vị…">
                                 <option value="">— Cấp cao nhất (Tập đoàn) —</option>
                                 @foreach ($parents as $parent)
                                     <option value="{{ $parent->id }}" @selected((string) old('parent_id') === (string) $parent->id)>
@@ -61,7 +61,7 @@
                         </div>
                         <div class="field">
                             <label for="manager_id">Quản lý đơn vị</label>
-                            <select id="manager_id" name="manager_id" class="select">
+                            <select id="manager_id" name="manager_id" class="select" data-searchable data-search-placeholder="Tìm quản lý theo tên…">
                                 <option value="">— Chưa chỉ định —</option>
                                 @foreach ($managers as $manager)
                                     <option value="{{ $manager->id }}" @selected((string) old('manager_id') === (string) $manager->id)>{{ $manager->name }}{{ $manager->position ? ' · ' . $manager->position : '' }}</option>

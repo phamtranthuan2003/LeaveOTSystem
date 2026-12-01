@@ -24,7 +24,7 @@
     <script type="application/json" id="holiday-data">@json($holidayDates)</script>
     <script type="application/json" id="ot-rate-data">@json($rates)</script>
 
-    <form method="POST" action="{{ route('overtime.store') }}">
+    <form method="POST" action="{{ route('overtime.store') }}" enctype="multipart/form-data">
         @csrf
         <div class="grid grid-2-1" style="align-items: start">
             <div class="card">
@@ -90,6 +90,19 @@
                                       placeholder="Mô tả công việc làm thêm giờ, kết quả dự kiến...">{{ old('reason') }}</textarea>
                             @error('reason')<span class="error-text">{{ $message }}</span>@enderror
                             <span class="help">Tối thiểu 10 ký tự, tối đa 1.000 ký tự.</span>
+                        </div>
+
+                        <div class="field span-2">
+                            <label for="attachment">Hình ảnh minh chứng <span class="req">*</span></label>
+                            <div class="upload-zone">
+                                <svg class="icon icon-lg"><use href="#i-clip"></use></svg>
+                                <div style="flex:1; min-width:0">
+                                    <input id="attachment" name="attachment" type="file" accept=".jpg,.jpeg,.png,.webp"
+                                           class="w-full @error('attachment') is-invalid @enderror" required>
+                                    <div class="help" style="margin-top:4px">Bắt buộc đính kèm ảnh minh chứng (JPG, PNG, WEBP) · tối đa 5MB.</div>
+                                </div>
+                            </div>
+                            @error('attachment')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                     </div>
 

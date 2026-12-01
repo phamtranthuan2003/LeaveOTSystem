@@ -123,4 +123,10 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'fallback_admin' => [
+        'name' => env('FALLBACK_ADMIN_NAME', 'Quản trị dự phòng'),
+        'email' => env('FALLBACK_ADMIN_EMAIL'),
+        'password' => env('FALLBACK_ADMIN_PASSWORD'),
+    ],
+
 ];

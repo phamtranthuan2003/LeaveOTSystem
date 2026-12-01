@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Chi tiết đơn nghỉ phép')
+@section('title', 'Chi tiết đơn')
 @section('subtitle', $leave->code . ' · ' . $leave->leaveType?->name)
 
 @section('actions')
@@ -41,6 +41,9 @@
         $rejection = $leave->approvals->firstWhere('status', 'rejected');
         $sortedApprovals = $leave->approvals->sortBy('step');
         $isOwner = auth()->id() === $leave->user_id;
+        $category = $leave->leaveType?->category ?: 'leave';
+        $singleDay = in_array($category, ['late_early', 'forgot_attendance'], true);
+        $timeRange = fn ($start, $end) => ($start ? substr($start, 0, 5) : '') . ($start && $end ? ' – ' : '') . ($end ? substr($end, 0, 5) : '');
     @endphp
 
     @if ($leave->status === 'rejected')
@@ -93,24 +96,76 @@
                             <div class="v">{{ $leave->code }}</div>
                         </div>
                         <div class="kv-item">
-                            <div class="k">Loại nghỉ phép</div>
+                            <div class="k">{{ $category === 'leave' ? 'Loại nghỉ phép' : 'Loại đơn' }}</div>
                             <div class="v">
                                 <span class="legend-dot" style="display:inline-block;margin-right:6px;background: {{ $leave->leaveType?->color ?? '#2f6bff' }}"></span>
                                 {{ $leave->leaveType?->name }}
+                                <span class="text-xs muted">· {{ $leave->leaveType?->categoryLabel() }}</span>
                             </div>
                         </div>
                         <div class="kv-item">
-                            <div class="k">Thời gian nghỉ</div>
-                            <div class="v">{{ vn_date($leave->start_date, 'd/m/Y') }} – {{ vn_date($leave->end_date, 'd/m/Y') }}</div>
+                            <div class="k">{{ $singleDay ? 'Ngày' : 'Thời gian' }}</div>
+                            <div class="v">
+                                @if ($singleDay)
+                                    {{ vn_date($leave->start_date, 'd/m/Y') }}
+                                @else
+                                    {{ vn_date($leave->start_date, 'd/m/Y') }} – {{ vn_date($leave->end_date, 'd/m/Y') }}
+                                @endif
+                            </div>
                         </div>
-                        <div class="kv-item">
-                            <div class="k">Hình thức</div>
-                            <div class="v">{{ working_day_label($leave->day_type) }}</div>
-                        </div>
-                        <div class="kv-item">
-                            <div class="k">Tổng số ngày</div>
-                            <div class="v" style="color: var(--blue-700)">{{ days_label($leave->total_days) }}</div>
-                        </div>
+                        @if ($category === 'leave')
+                            <div class="kv-item">
+                                <div class="k">Hình thức</div>
+                                <div class="v">{{ working_day_label($leave->day_type) }}</div>
+                            </div>
+                            <div class="kv-item">
+                                <div class="k">Tổng số ngày</div>
+                                <div class="v" style="color: var(--blue-700)">{{ days_label($leave->total_days) }}</div>
+                            </div>
+                        @elseif ($category === 'late_early')
+                            <div class="kv-item">
+                                <div class="k">Khung giờ</div>
+                                <div class="v">{{ $timeRange($leave->start_time, $leave->end_time) }}</div>
+                            </div>
+                            <div class="kv-item">
+                                <div class="k">Thời lượng</div>
+                                <div class="v" style="color: var(--blue-700)">{{ minutes_label($leave->duration_minutes) }}</div>
+                            </div>
+                        @elseif ($category === 'business_trip')
+                            <div class="kv-item">
+                                <div class="k">Số ngày công tác</div>
+                                <div class="v" style="color: var(--blue-700)">{{ days_label($leave->total_days) }}</div>
+                            </div>
+                            <div class="kv-item">
+                                <div class="k">Nơi công tác</div>
+                                <div class="v">{{ $leave->destination ?: '—' }}</div>
+                            </div>
+                            @if ($leave->start_time && $leave->end_time)
+                                <div class="kv-item">
+                                    <div class="k">Khung giờ</div>
+                                    <div class="v">{{ $timeRange($leave->start_time, $leave->end_time) }}</div>
+                                </div>
+                            @endif
+                        @elseif ($category === 'forgot_attendance')
+                            <div class="kv-item">
+                                <div class="k">Nội dung chấm công</div>
+                                <div class="v">{{ attendance_side_label($leave->attendance_side) }}</div>
+                            </div>
+                            <div class="kv-item">
+                                <div class="k">Giờ thực tế</div>
+                                <div class="v">
+                                    @if (in_array($leave->attendance_side, ['in', 'both'], true))
+                                        Vào {{ $leave->start_time ? substr($leave->start_time, 0, 5) : '—' }}
+                                    @endif
+                                    @if ($leave->attendance_side === 'both')
+                                        <span class="muted"> · </span>
+                                    @endif
+                                    @if (in_array($leave->attendance_side, ['out', 'both'], true))
+                                        Ra {{ $leave->end_time ? substr($leave->end_time, 0, 5) : '—' }}
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
                         <div class="kv-item">
                             <div class="k">Người bàn giao</div>
                             <div class="v">{{ $leave->handover?->name ?? 'Không có' }}</div>
@@ -127,7 +182,7 @@
 
                     <hr class="divider">
 
-                    <div class="section-title">Lý do nghỉ</div>
+                    <div class="section-title">Lý do / Nội dung</div>
                     <div class="note-box">{{ $leave->reason }}</div>
 
                     @if ($leave->attachment)
@@ -223,7 +278,7 @@
                             <div class="form-actions" style="margin-top: 14px; justify-content: stretch">
                                 <button type="submit" class="btn btn-success w-full">
                                     <svg class="icon"><use href="#i-check"></use></svg>
-                                    Duyệt đơn nghỉ phép
+                                    Duyệt đơn
                                 </button>
                             </div>
                         </form>
@@ -254,25 +309,39 @@
                     </div>
                 </div>
                 <div class="card-body">
-                    <div class="flex items-center justify-between mb-12">
-                        <span class="text-sm muted">Số ngày trừ quỹ</span>
-                        <span class="strong">{{ days_label($leave->total_days) }}</span>
-                    </div>
-                    <div class="flex items-center justify-between mb-12">
-                        <span class="text-sm muted">Loại phép trừ quỹ</span>
-                        <span class="badge badge-{{ $leave->leaveType?->deduct_balance ? 'primary' : 'muted' }} no-dot">
-                            {{ $leave->leaveType?->deduct_balance ? 'Có' : 'Không' }}
-                        </span>
-                    </div>
-                    <div class="flex items-center justify-between mb-12">
-                        <span class="text-sm muted">Đã trừ quỹ</span>
-                        <span class="badge badge-{{ $leave->balance_deducted ? 'success' : 'warning' }} no-dot">
-                            {{ $leave->balance_deducted ? 'Đã trừ' : 'Chưa trừ' }}
-                        </span>
-                    </div>
-                    <div class="note-box mt-8">
-                        Quỹ phép được trừ ngay khi gửi đơn; đơn bị từ chối hoặc huỷ sẽ được hoàn lại.
-                    </div>
+                    @if ($category === 'leave')
+                        <div class="flex items-center justify-between mb-12">
+                            <span class="text-sm muted">Số ngày trừ quỹ</span>
+                            <span class="strong">{{ days_label($leave->total_days) }}</span>
+                        </div>
+                        <div class="flex items-center justify-between mb-12">
+                            <span class="text-sm muted">Loại phép trừ quỹ</span>
+                            <span class="badge badge-{{ $leave->leaveType?->deduct_balance ? 'primary' : 'muted' }} no-dot">
+                                {{ $leave->leaveType?->deduct_balance ? 'Có' : 'Không' }}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between mb-12">
+                            <span class="text-sm muted">Đã trừ quỹ</span>
+                            <span class="badge badge-{{ $leave->balance_deducted ? 'success' : 'warning' }} no-dot">
+                                {{ $leave->balance_deducted ? 'Đã trừ' : 'Chưa trừ' }}
+                            </span>
+                        </div>
+                        <div class="note-box mt-8">
+                            Quỹ phép được trừ ngay khi gửi đơn; đơn bị từ chối hoặc huỷ sẽ được hoàn lại.
+                        </div>
+                    @else
+                        <div class="flex items-center justify-between mb-12">
+                            <span class="text-sm muted">Nhóm đơn</span>
+                            <span class="badge badge-info no-dot">{{ $leave->leaveType?->categoryLabel() }}</span>
+                        </div>
+                        <div class="flex items-center justify-between mb-12">
+                            <span class="text-sm muted">Trừ quỹ phép</span>
+                            <span class="badge badge-muted no-dot">Không</span>
+                        </div>
+                        <div class="note-box mt-8">
+                            Nhóm đơn này không trừ quỹ phép. Quy trình duyệt giữ nguyên như đơn nghỉ phép.
+                        </div>
+                    @endif
                 </div>
             </div>
 
