@@ -46,7 +46,7 @@ class ForgotAttendanceCreditsTest extends TestCase
         $this->actingAs($this->employee)
             ->get(route('leave.create'))
             ->assertOk()
-            ->assertSee('lượt quên chấm công trong tháng', false);
+            ->assertSee('đơn quên chấm công trong tháng', false);
     }
 
     public function test_creating_a_forgot_attendance_request_consumes_the_monthly_credit(): void

@@ -138,7 +138,7 @@ class AdminCsvExportImportTest extends TestCase
 
         $rows = $this->csvRows($export->streamedContent());
         $this->assertSame(
-            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             $rows[0]
         );
         $this->assertSame(['AL', 'Phép năm', 'Nghỉ phép', '#2f6bff', '12', 'Có', 'Không', 'Có', '', 'Đang dùng'], $this->findRow($rows, 'AL'));
@@ -329,7 +329,7 @@ class AdminCsvExportImportTest extends TestCase
         $leaveTypes = $this->actingAs($this->admin)->get(route('admin.leave-types.import-template'))->streamedContent();
         $rows = $this->csvRows($leaveTypes);
         $this->assertSame(
-            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             $rows[0]
         );
         $this->assertSame('BL', $rows[1][0]);

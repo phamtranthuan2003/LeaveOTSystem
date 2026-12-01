@@ -28,7 +28,7 @@ class BalanceService
     public function entitlementFor(LeaveType $type): float
     {
         if ($this->annualType()?->id === $type->id) {
-            return 0.0;
+            return 1.0;
         }
 
         return (float) $type->default_days;
@@ -94,6 +94,7 @@ class BalanceService
             'entitled_days' => $this->entitlementFor($type),
             'used_days' => 0,
             'carried_over' => $carried,
+            'last_accrual_month' => $isAnnual ? now()->format('Y-m') : null,
             'note' => ! $isAnnual && $carried > 0 ? 'Chuyển từ năm '.($year - 1) : null,
         ]);
     }
@@ -105,16 +106,28 @@ class BalanceService
     {
         $marker = $month->format('Y-m');
         $year = $this->annualType()?->id === $type->id ? LeaveBalance::cycleYear($month) : (int) $month->year;
+        $isAnnual = $this->annualType()?->id === $type->id;
         $accrued = 0;
 
         User::active()
             ->whereDoesntHave('role', fn ($q) => $q->where('slug', User::ROLE_INTERN))
-            ->chunkById(200, function ($users) use ($type, $year, $marker, $month, &$accrued) {
+            ->chunkById(200, function ($users) use ($type, $year, $marker, $month, $isAnnual, &$accrued) {
             foreach ($users as $user) {
-                $changed = DB::transaction(function () use ($user, $type, $year, $marker, $month) {
+                $changed = DB::transaction(function () use ($user, $type, $year, $marker, $month, $isAnnual) {
                     $balance = $this->firstOrCreateBalance($user, $type, $year);
+                    $justCreated = $balance->wasRecentlyCreated;
 
                     $balance = LeaveBalance::whereKey($balance->id)->lockForUpdate()->first();
+
+                    if ($justCreated && $isAnnual) {
+                        // Quỹ phép năm mới đã có sẵn 1 ngày (kỳ mới hoặc tài khoản mới), chỉ ghi nhận kỳ cộng.
+                        if ($balance->last_accrual_month !== $marker) {
+                            $balance->last_accrual_month = $marker;
+                            $balance->save();
+                        }
+
+                        return true;
+                    }
 
                     if ($balance->last_accrual_month === $marker) {
                         return false;

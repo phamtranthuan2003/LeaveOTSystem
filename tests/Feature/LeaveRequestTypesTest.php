@@ -273,6 +273,87 @@ class LeaveRequestTypesTest extends TestCase
         $this->assertDatabaseCount('leave_balances', 0);
     }
 
+    public function test_leave_request_days_cannot_exceed_the_type_maximum(): void
+    {
+        $limited = LeaveType::create([
+            'code' => 'LIM',
+            'name' => 'Nghỉ giới hạn',
+            'category' => LeaveType::CATEGORY_LEAVE,
+            'color' => '#123456',
+            'default_days' => 2,
+            'deduct_balance' => false,
+            'requires_attachment' => false,
+            'is_paid' => true,
+            'active' => true,
+        ]);
+
+        $monday = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $payload = [
+            'leave_type_id' => $limited->id,
+            'start_date' => $monday->toDateString(),
+            'end_date' => $monday->copy()->addDays(2)->toDateString(),
+            'day_type' => 'full',
+            'reason' => 'Nghỉ việc riêng dài ngày theo kế hoạch đã báo trước.',
+        ];
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), $payload)
+            ->assertSessionHasErrors('leave_type_id');
+
+        $this->assertSame(0, LeaveRequest::where('leave_type_id', $limited->id)->count());
+
+        $payload['end_date'] = $monday->copy()->addDay()->toDateString();
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), $payload)
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(2.0, LeaveRequest::latest('id')->firstOrFail()->total_days);
+    }
+
+    public function test_late_early_requests_are_capped_per_month(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 09:00:00'));
+        $this->lateType->update(['default_days' => 2]);
+
+        $send = fn (string $date) => $this->actingAs($this->employee)->post(route('leave.store'), [
+            'leave_type_id' => $this->lateType->id,
+            'start_date' => $date,
+            'start_time' => '08:30',
+            'end_time' => '09:30',
+            'reason' => 'Xe bị hỏng dọc đường nên đến muộn mất một tiếng.',
+        ]);
+
+        $send('2026-12-07')->assertRedirect()->assertSessionHas('success');
+        $send('2026-12-08')->assertRedirect()->assertSessionHas('success');
+
+        $send('2026-12-09')->assertSessionHasErrors('leave_type_id');
+
+        $this->assertSame(2, LeaveRequest::where('leave_type_id', $this->lateType->id)->count());
+    }
+
+    public function test_late_early_cap_is_counted_per_month_and_ignores_other_months(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-30 09:00:00'));
+        $this->lateType->update(['default_days' => 1]);
+
+        $send = fn (string $date) => $this->actingAs($this->employee)->post(route('leave.store'), [
+            'leave_type_id' => $this->lateType->id,
+            'start_date' => $date,
+            'start_time' => '08:30',
+            'end_time' => '09:30',
+            'reason' => 'Xe bị hỏng dọc đường nên đến muộn mất một tiếng.',
+        ]);
+
+        $send('2026-12-30')->assertRedirect()->assertSessionHas('success');
+        $send('2026-12-31')->assertSessionHasErrors('leave_type_id');
+
+        $this->travelTo(Carbon::parse('2027-01-04 09:00:00'));
+        $send('2027-01-04')->assertRedirect()->assertSessionHas('success');
+    }
+
     private function makeRole(string $slug, array $permissions): Role
     {
         $role = Role::create(['slug' => $slug, 'name' => ucfirst($slug)]);

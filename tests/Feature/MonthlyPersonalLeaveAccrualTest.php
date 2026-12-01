@@ -137,6 +137,37 @@ class MonthlyPersonalLeaveAccrualTest extends TestCase
         $this->assertSame('2027-03', $reset->last_accrual_month);
     }
 
+    public function test_new_account_starts_with_one_day_and_keeps_it_for_the_creation_month(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 3, 9, 0));
+
+        $annual = LeaveType::create([
+            'code' => 'CL',
+            'name' => 'Nghỉ phép năm',
+            'color' => '#2f6bff',
+            'default_days' => 1,
+            'deduct_balance' => true,
+            'requires_attachment' => false,
+            'is_paid' => true,
+            'active' => true,
+        ]);
+        $employee = $this->makeUser('newbie@test.vn');
+
+        app(\App\Services\BalanceService::class)->ensureForUser($employee, now()->year);
+
+        $balance = $this->balanceOf($employee, $annual, LeaveBalance::cycleYear());
+        $this->assertSame(1.0, (float) $balance->entitled_days);
+        $this->assertSame('2026-12', $balance->last_accrual_month);
+
+        $this->artisan('leave:accrue-personal')->assertSuccessful();
+        $this->assertSame(1.0, (float) $this->balanceOf($employee, $annual, LeaveBalance::cycleYear())->entitled_days);
+
+        Carbon::setTestNow(Carbon::create(2027, 1, 1, 0, 5));
+        $this->artisan('leave:accrue-personal')->assertSuccessful();
+
+        $this->assertSame(2.0, (float) $this->balanceOf($employee, $annual, LeaveBalance::cycleYear())->entitled_days);
+    }
+
     public function test_annual_seniority_is_kept_when_the_new_cycle_starts_in_march(): void
     {
         $annual = LeaveType::create([

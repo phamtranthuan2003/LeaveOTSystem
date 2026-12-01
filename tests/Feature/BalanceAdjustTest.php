@@ -144,6 +144,28 @@ class BalanceAdjustTest extends TestCase
         $this->assertSame(12.0, $this->entitledDays());
     }
 
+    public function test_new_account_starts_with_one_annual_leave_day(): void
+    {
+        $this->actingAs($this->admin)->post(route('admin.users.store'), [
+            'name' => 'Nhân viên mới',
+            'email' => 'nhanvien.moi@test.vn',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'role_id' => $this->employee->role_id,
+            'status' => 'active',
+        ])->assertRedirect(route('admin.users.index'))->assertSessionHas('success');
+
+        $user = User::where('email', 'nhanvien.moi@test.vn')->firstOrFail();
+
+        $balance = LeaveBalance::where('user_id', $user->id)
+            ->where('leave_type_id', $this->leaveType->id)
+            ->where('year', LeaveBalance::cycleYear())
+            ->first();
+
+        $this->assertNotNull($balance);
+        $this->assertSame(1.0, (float) $balance->entitled_days);
+    }
+
     public function test_cl_type_is_used_as_annual_leave_when_al_is_missing(): void
     {
         LeaveBalance::where('leave_type_id', $this->leaveType->id)->delete();

@@ -87,7 +87,10 @@ class LeaveRequestController extends Controller
         $holidays = Holiday::whereYear('holiday_date', $year)->orderBy('holiday_date')->get();
         $approvalChain = app(ApprovalService::class)->buildChain($user, 'leave');
 
-        return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain'));
+        $countMonth = now();
+        $monthlyUsage = $this->monthlyUsage($user, $leaveTypes, $countMonth);
+
+        return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain', 'monthlyUsage', 'countMonth'));
     }
 
     public function edit(Request $request, LeaveRequest $leave): View
@@ -119,7 +122,10 @@ class LeaveRequestController extends Controller
         $holidays = Holiday::whereYear('holiday_date', $year)->orderBy('holiday_date')->get();
         $approvalChain = app(ApprovalService::class)->buildChain($user, 'leave');
 
-        return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain', 'leave'));
+        $countMonth = $leave->start_date->copy();
+        $monthlyUsage = $this->monthlyUsage($user, $leaveTypes, $countMonth, $leave);
+
+        return view('leave.create', compact('user', 'leaveTypes', 'balances', 'handovers', 'holidays', 'year', 'approvalChain', 'leave', 'monthlyUsage', 'countMonth'));
     }
 
     public function update(Request $request, LeaveRequest $leave, LeaveCalculator $calculator, ApprovalService $approvals): RedirectResponse
@@ -146,6 +152,8 @@ class LeaveRequestController extends Controller
         }
 
         $data = $this->prepareRequestData($request, $owner, $leaveType, $calculator, $leave);
+
+        $this->assertRequestWithinTypeLimits($owner, $leaveType, $data, $leave);
 
         $newAttachmentPath = null;
 
@@ -194,6 +202,8 @@ class LeaveRequestController extends Controller
 
         $data = $this->prepareRequestData($request, $user, $leaveType, $calculator, null);
 
+        $this->assertRequestWithinTypeLimits($user, $leaveType, $data);
+
         if ($leaveType->isLeaveCategory() && $leaveType->deduct_balance) {
             $start = Carbon::parse($data['start_date']);
             $balance = $user->leaveBalance($leaveType->id, LeaveBalance::yearFor($leaveType, $start));
@@ -212,7 +222,7 @@ class LeaveRequestController extends Controller
 
         if ($isForgot && ! $user->consumeForgotAttendanceCredit()) {
             return back()->withInput()->withErrors([
-                'leave_type_id' => 'Bạn đã dùng lượt quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 lượt.',
+                'leave_type_id' => 'Bạn đã dùng hết đơn quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 đơn.',
             ]);
         }
 
@@ -462,6 +472,70 @@ class LeaveRequestController extends Controller
             'day_type' => $data['day_type'],
             'total_days' => $totalDays,
         ]);
+    }
+
+    /**
+     * Giới hạn theo cột "Số ngày tối đa" của loại đơn.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function assertRequestWithinTypeLimits(User $owner, LeaveType $type, array $data, ?LeaveRequest $existing = null): void
+    {
+        $start = Carbon::parse($data['start_date']);
+        $max = (float) $type->default_days;
+
+        if ($max > 0 && $type->isLeaveCategory() && (float) $data['total_days'] > $max) {
+            throw ValidationException::withMessages([
+                'leave_type_id' => "Loại đơn {$type->name} tối đa {$max} ngày mỗi đơn; đơn này cần {$data['total_days']} ngày.",
+            ]);
+        }
+
+        if ($max <= 0) {
+            return;
+        }
+
+        if (! in_array($type->category, [LeaveType::CATEGORY_LATE_EARLY, LeaveType::CATEGORY_FORGOT_ATTENDANCE], true)) {
+            return;
+        }
+
+        $used = LeaveRequest::where('user_id', $owner->id)
+            ->where('leave_type_id', $type->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereYear('start_date', $start->year)
+            ->whereMonth('start_date', $start->month)
+            ->when($existing, fn ($q) => $q->whereKeyNot($existing->id))
+            ->count();
+
+        if ($used >= $max) {
+            throw ValidationException::withMessages([
+                'leave_type_id' => "Loại đơn {$type->name} tối đa {$max} đơn mỗi tháng; bạn đã đăng ký {$used} đơn trong tháng {$start->format('m/Y')}.",
+            ]);
+        }
+    }
+
+    /**
+     * Số đơn đi muộn / về sớm và quên chấm công của nhân sự trong tháng.
+     */
+    protected function monthlyUsage(User $user, $types, Carbon $month, ?LeaveRequest $exclude = null)
+    {
+        $typeIds = $types
+            ->filter(fn (LeaveType $type) => in_array($type->category, [LeaveType::CATEGORY_LATE_EARLY, LeaveType::CATEGORY_FORGOT_ATTENDANCE], true))
+            ->pluck('id');
+
+        if ($typeIds->isEmpty()) {
+            return collect();
+        }
+
+        return LeaveRequest::query()
+            ->where('user_id', $user->id)
+            ->whereIn('leave_type_id', $typeIds)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereYear('start_date', $month->year)
+            ->whereMonth('start_date', $month->month)
+            ->when($exclude, fn ($q) => $q->whereKeyNot($exclude->id))
+            ->selectRaw('leave_type_id, COUNT(*) as total')
+            ->groupBy('leave_type_id')
+            ->pluck('total', 'leave_type_id');
     }
 
     /**

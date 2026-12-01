@@ -681,7 +681,7 @@ class ApprovalService
 
             if ($isForgot && ! $wasForgot) {
                 if (! $leave->user->consumeForgotAttendanceCredit()) {
-                    throw new \RuntimeException('Bạn đã dùng lượt quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 lượt.');
+                    throw new \RuntimeException('Bạn đã dùng hết đơn quên chấm công của tháng này. Mỗi tháng mỗi nhân sự được 1 đơn.');
                 }
             } elseif ($wasForgot && ! $isForgot) {
                 $this->restoreForgotAttendanceCredit($leave);

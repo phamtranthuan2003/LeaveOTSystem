@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Loại nghỉ phép')
-@section('subtitle', 'Danh mục loại nghỉ, số ngày mặc định và quy tắc trừ quỹ phép')
+@section('subtitle', 'Danh mục loại nghỉ, số ngày tối đa và quy tắc trừ quỹ phép')
 
 @section('actions')
     @can('leavetype.view')
@@ -34,7 +34,7 @@
                             <tr>
                                 <th>Loại nghỉ</th>
                                 <th>Mã</th>
-                                <th>Mặc định</th>
+                                <th>Tối đa</th>
                                 <th>Trừ quỹ</th>
                                 <th>Yêu cầu tệp</th>
                                 <th>Có lương</th>
@@ -171,8 +171,9 @@
                             @error('color')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                         <div class="field">
-                            <label for="default_days">Số ngày mặc định <span class="req">*</span></label>
+                            <label for="default_days">Số ngày tối đa <span class="req">*</span></label>
                             <input id="default_days" name="default_days" type="number" step="0.5" min="0" max="9999" class="input @error('default_days') is-invalid @enderror" value="{{ old('default_days', $editing?->default_days ?? 0) }}" required>
+                            <span class="help">Nhóm Nghỉ phép: số ngày tối đa mỗi đơn. Nhóm Đi muộn / về sớm và Quên chấm công: số đơn tối đa mỗi tháng. 0 = không giới hạn.</span>
                             @error('default_days')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                         <div class="field" style="grid-column: 1 / -1">
@@ -218,7 +219,7 @@
             'title' => 'Import loại nghỉ từ CSV',
             'subtitle' => 'Thêm mới hoặc cập nhật loại nghỉ theo mã',
             'templateUrl' => route('admin.leave-types.import-template'),
-            'hint' => '<p>Cột bắt buộc: <b>Mã</b>, <b>Tên loại nghỉ</b>. Cột tuỳ chọn: Nhóm, Màu (#RRGGBB), Số ngày mặc định, Trừ quỹ, Yêu cầu tệp, Có lương, Mô tả, Trạng thái.</p><p class="mt-8">Dòng có mã đã tồn tại sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+            'hint' => '<p>Cột bắt buộc: <b>Mã</b>, <b>Tên loại nghỉ</b>. Cột tuỳ chọn: Nhóm, Màu (#RRGGBB), Số ngày tối đa, Trừ quỹ, Yêu cầu tệp, Có lương, Mô tả, Trạng thái.</p><p class="mt-8">Số ngày tối đa là số ngày mỗi đơn với nhóm Nghỉ phép, là số đơn mỗi tháng với nhóm Đi muộn / về sớm và Quên chấm công (0 = không giới hạn). Dòng có mã đã tồn tại sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
         ])
     @endcan
 @endsection

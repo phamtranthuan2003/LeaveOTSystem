@@ -84,7 +84,7 @@ class LeaveTypeController extends Controller
 
         return CsvFile::download(
             'loai-nghi-'.now()->format('Ymd-His').'.csv',
-            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             $rows
         );
     }
@@ -93,7 +93,7 @@ class LeaveTypeController extends Controller
     {
         return CsvFile::download(
             'mau-loai-nghi.csv',
-            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày mặc định', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
+            ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             [[
                 'BL', 'Nghỉ bù', 'Nghỉ phép', '#123456', 2, 'Có', 'Không', 'Có', 'Mô tả loại nghỉ', 'Đang dùng',
             ]]
@@ -136,7 +136,7 @@ class LeaveTypeController extends Controller
             'name' => ['ten', 'ten loai nghi', 'ten loai phep', 'name'],
             'category' => ['nhom', 'nhom don', 'category'],
             'color' => ['mau', 'mau nhan dien', 'color'],
-            'default_days' => ['mac dinh', 'so ngay mac dinh', 'default days'],
+            'default_days' => ['mac dinh', 'so ngay mac dinh', 'toi da', 'so ngay toi da', 'gioi han', 'default days', 'max days'],
             'deduct_balance' => ['tru quy', 'tru vao quy phep', 'deduct balance'],
             'requires_attachment' => ['yeu cau tep', 'bat buoc dinh kem', 'requires attachment'],
             'is_paid' => ['co luong', 'nghi co luong', 'is paid'],
@@ -205,7 +205,7 @@ class LeaveTypeController extends Controller
                 : (float) ($type?->default_days ?? 0);
 
             if ($defaultDays === null || $defaultDays < 0 || $defaultDays > 9999) {
-                $errors[] = "Dòng {$line}: số ngày mặc định không hợp lệ.";
+                $errors[] = "Dòng {$line}: số ngày tối đa không hợp lệ.";
                 continue;
             }
 

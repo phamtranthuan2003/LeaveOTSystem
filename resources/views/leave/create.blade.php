@@ -63,6 +63,9 @@
                                             data-remaining="{{ $remaining }}"
                                             data-entitled="{{ $entitled }}"
                                             data-used="{{ $balance?->used_days ?? 0 }}"
+                                            data-max="{{ (float) $type->default_days }}"
+                                            data-month-limit="{{ (float) $type->default_days }}"
+                                            data-month-used="{{ (int) ($monthlyUsage[$type->id] ?? 0) }}"
                                             data-forgot-credits="{{ (int) $user->forgot_attendance_credits }}"
                                             @selected((string) old('leave_type_id', $leave->leave_type_id ?? '') === (string) $type->id)>
                                         {{ $type->name }}
@@ -100,11 +103,11 @@
                             @error('attendance_side')<span class="error-text">{{ $message }}</span>@enderror
                             <span class="help">
                                 @if ($isEdit && $leave->leaveType?->category === 'forgot_attendance')
-                                    Đơn quên chấm công này đã dùng 1 lượt của tháng {{ now()->format('m/Y') }}.
+                                    Đơn quên chấm công này đã dùng 1 đơn của tháng {{ now()->format('m/Y') }}.
                                 @elseif ($user->forgot_attendance_credits >= 1)
-                                    Bạn còn 1 lượt quên chấm công trong tháng {{ now()->format('m/Y') }}. Đầu tháng hệ thống giữ nguyên 1 lượt, hoặc cộng thêm 1 nếu đang 0 (không bao giờ quá 1).
+                                    Bạn còn 1 đơn quên chấm công trong tháng {{ now()->format('m/Y') }}. Đầu tháng hệ thống giữ nguyên 1 đơn, hoặc cộng thêm 1 nếu đang 0 (không bao giờ quá 1).
                                 @else
-                                    <span style="color: var(--danger, #dc2626)">Bạn đã dùng hết lượt quên chấm công của tháng {{ now()->format('m/Y') }}.</span>
+                                    <span style="color: var(--danger, #dc2626)">Bạn đã dùng hết đơn quên chấm công của tháng {{ now()->format('m/Y') }}.</span>
                                 @endif
                             </span>
                         </div>
@@ -419,6 +422,8 @@
 
             function applyCategory() {
                 var category = currentCategory();
+                var option = typeSelect.options[typeSelect.selectedIndex];
+                var maxDays = option && option.value ? parseFloat(option.dataset.max || 0) : 0;
                 var isLeave = category === 'leave';
                 var isLateEarly = category === 'late_early';
                 var isTrip = category === 'business_trip';
@@ -509,21 +514,25 @@
 
                 if (balanceTitle) {
                     balanceTitle.textContent = isForgot
-                        ? 'Lượt quên chấm công'
+                        ? 'Đơn quên chấm công'
                         : (isLeave ? 'Quỹ phép khả dụng' : 'Ảnh hưởng quỹ phép');
                 }
 
                 if (balanceNote) {
                     balanceNote.textContent = isForgot
-                        ? 'Mỗi nhân sự được 1 lượt quên chấm công mỗi tháng. Đầu tháng hệ thống giữ nguyên nếu đang có 1 lượt hoặc cộng thêm 1 nếu đang 0 — không bao giờ vượt quá 1 lượt.'
-                        : (isLeave
-                            ? 'Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.'
-                            : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.');
+                        ? 'Mỗi nhân sự được 1 đơn quên chấm công mỗi tháng. Đầu tháng hệ thống giữ nguyên nếu đang có 1 đơn hoặc cộng thêm 1 nếu đang 0 — không bao giờ vượt quá 1 đơn.'
+                        : (isLateEarly
+                            ? (maxDays > 0
+                                ? 'Mỗi tháng tối đa ' + fmt(maxDays) + ' đơn đi muộn / về sớm, không trừ quỹ phép.'
+                                : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.')
+                            : (isLeave
+                                ? 'Quỹ phép được trừ ngay khi gửi đơn. Đơn bị từ chối hoặc huỷ sẽ được hoàn lại số ngày đã trừ.'
+                                : 'Nhóm đơn này không trừ quỹ phép. Quy trình duyệt vẫn giữ nguyên như đơn nghỉ phép.'));
                 }
 
                 if (typeHelp && typeSelect.value) {
                     typeHelp.textContent = isLateEarly
-                        ? 'Khai báo khung giờ đi muộn / về sớm trong một ngày. Đơn không trừ quỹ phép.'
+                        ? 'Khai báo khung giờ đi muộn / về sớm trong một ngày. ' + (maxDays > 0 ? 'Tối đa ' + fmt(maxDays) + ' đơn mỗi tháng, không trừ quỹ phép.' : 'Không giới hạn số đơn mỗi tháng.')
                         : (isTrip
                             ? 'Chọn khoảng ngày công tác và nơi đến. Đơn không trừ quỹ phép.'
                             : (isForgot
@@ -553,6 +562,7 @@
                 var remaining = parseFloat(option.dataset.remaining || 0);
                 var entitled = parseFloat(option.dataset.entitled || 0);
                 var used = parseFloat(option.dataset.used || 0);
+                var maxDays = parseFloat(option.dataset.max || 0);
                 var color = option.dataset.color || '#2f6bff';
 
                 typeLabel.textContent = option.dataset.name;
@@ -562,22 +572,32 @@
                 if (category === 'forgot_attendance') {
                     var credits = parseInt(option.dataset.forgotCredits || '0', 10);
                     var hasCredit = credits >= 1;
-                    remainingEl.textContent = (hasCredit ? 1 : 0) + ' lượt';
-                    entitledEl.textContent = '1 lượt / tháng';
+                    remainingEl.textContent = (hasCredit ? 1 : 0) + ' đơn';
+                    entitledEl.textContent = '1 đơn / tháng';
                     usedEl.textContent = hasCredit ? '0' : '1';
-                    usedUnitEl.textContent = 'lượt';
-                    noteEl.textContent = 'Tháng {{ now()->format('m/Y') }}';
+                    usedUnitEl.textContent = 'đơn';
+                    noteEl.textContent = 'Tháng {{ $countMonth->format('m/Y') }}';
                     barEl.style.width = hasCredit ? '0%' : '100%';
+                } else if (category === 'late_early') {
+                    var monthLimit = parseFloat(option.dataset.monthLimit || 0);
+                    var monthUsed = parseFloat(option.dataset.monthUsed || 0);
+                    usedUnitEl.textContent = 'đơn';
+                    remainingEl.textContent = monthLimit > 0 ? fmt(Math.max(0, monthLimit - monthUsed)) + ' đơn' : 'Không giới hạn';
+                    entitledEl.textContent = monthLimit > 0 ? fmt(monthLimit) + ' đơn / tháng' : '—';
+                    usedEl.textContent = fmt(monthUsed);
+                    noteEl.textContent = 'Tháng {{ $countMonth->format('m/Y') }}';
+                    barEl.style.width = monthLimit > 0 ? Math.min(100, (monthUsed / monthLimit) * 100) + '%' : '0%';
                 } else if (deduct) {
                     usedUnitEl.textContent = 'ngày';
                     remainingEl.textContent = fmt(remaining) + ' ngày';
                     entitledEl.textContent = fmt(entitled) + ' ngày';
-                    noteEl.textContent = 'Quỹ phép năm {{ $year }}';
+                    noteEl.textContent = 'Quỹ phép năm {{ $year }}' + (maxDays > 0 ? ' · tối đa ' + fmt(maxDays) + ' ngày/đơn' : '');
                     barEl.style.width = (entitled > 0 ? Math.min(100, (used / entitled) * 100) : 0) + '%';
                 } else {
+                    var dayMax = category === 'leave' ? maxDays : 0;
                     usedUnitEl.textContent = 'ngày';
-                    remainingEl.textContent = 'Không trừ quỹ';
-                    entitledEl.textContent = 'Không giới hạn';
+                    remainingEl.textContent = dayMax > 0 ? 'Tối đa ' + fmt(dayMax) + ' ngày' : 'Không trừ quỹ';
+                    entitledEl.textContent = dayMax > 0 ? fmt(dayMax) + ' ngày / đơn' : 'Không giới hạn';
                     noteEl.textContent = 'Loại đơn không trừ quỹ phép';
                     barEl.style.width = '0%';
                     usedEl.textContent = '0';
