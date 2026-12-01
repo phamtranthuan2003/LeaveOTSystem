@@ -1060,9 +1060,36 @@ ul { margin: 0; padding-left: 18px; }
 .login-stats { position: relative; z-index: 1; display: flex; gap: 28px; flex-wrap: wrap; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .12); }
 .login-stat strong { display: block; font-size: 19px; font-weight: 800; }
 .login-stat span { font-size: 11px; color: rgba(255, 255, 255, .6); }
-.login-form-side { display: flex; align-items: center; justify-content: center; padding: 40px 26px; background: linear-gradient(180deg, #ffffff, #f6f9ff); }
+.login-form-side { position: relative; display: flex; align-items: center; justify-content: center; padding: 40px 26px; background: linear-gradient(180deg, #ffffff, #f6f9ff); }
 .login-card { width: min(432px, 100%); }
 .login-card .brand-mini { display: none; }
+.login-form-side .login-kicker {
+    position: absolute;
+    top: 26px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: var(--orange-100);
+    border: 1px solid rgba(247, 148, 29, .38);
+    color: var(--amber-600);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    white-space: nowrap;
+}
+.login-form-side .login-kicker::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--orange-500);
+    box-shadow: 0 0 0 3px rgba(247, 148, 29, .18);
+}
 .login-card h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
 .login-card .sub { color: var(--muted); font-size: 13px; margin: 6px 0 24px; }
 .login-form { display: flex; flex-direction: column; gap: 15px; }
@@ -1284,7 +1311,8 @@ ul { margin: 0; padding-left: 18px; }
     .login-card .brand-mini { display: flex; margin-bottom: 22px; align-items: center; gap: 10px; }
     .login-card .brand-mini .brand-logo { background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
     .login-card .brand-mini strong { font-size: 13px; letter-spacing: .05em; color: var(--navy-900); }
-    .login-form-side { padding: 28px 18px; align-items: flex-start; }
+    .login-form-side { flex-direction: column; justify-content: flex-start; padding: 22px 18px 28px; align-items: center; }
+    .login-form-side .login-kicker { position: static; transform: none; margin: 0 auto 4px; }
     .page-head { flex-direction: column; align-items: flex-start; }
     .data-table { font-size: 12.5px; }
     .data-table th, .data-table td { padding: 10px 12px; }

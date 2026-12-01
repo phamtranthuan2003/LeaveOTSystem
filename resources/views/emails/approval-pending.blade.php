@@ -45,7 +45,7 @@
                             </p>
 
                             <p style="margin: 0; color: #6b7280; font-size: 12px; line-height: 1.6;">
-                                Email này được gửi tự động từ Hệ thống quản lý nghỉ phép &amp; làm thêm giờ. Vui lòng không trả lời email.
+                                Email này được gửi tự động từ Hệ thống quản lý nghỉ phép &amp; làm thêm giờ. Phần mềm do phòng CNTT tự phát triển. Vui lòng không trả lời email.
                             </p>
                         </td>
                     </tr>

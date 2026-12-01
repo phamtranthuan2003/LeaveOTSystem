@@ -315,6 +315,7 @@
 
         <footer class="footer">
             <span>© {{ date('Y') }} Everland Group — Hệ thống quản lý nghỉ phép &amp; làm thêm giờ.</span>
+            <span>Phần mềm do phòng CNTT tự phát triển.</span>
             <span>Phiên bản 1.0 · Dữ liệu hiển thị theo giờ Việt Nam (GMT+7)</span>
         </footer>
     </div>

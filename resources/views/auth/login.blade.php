@@ -50,6 +50,8 @@
     </section>
 
     <section class="login-form-side">
+        <p class="login-kicker">Phần mềm do phòng CNTT tự phát triển</p>
+
         <div class="login-card">
             <div class="brand-mini">
                 <span class="brand-logo"><img src="{{ asset('img/everland-1668155348.png') }}" alt="Everland Group"></span>
