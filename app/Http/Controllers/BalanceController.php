@@ -24,10 +24,13 @@ class BalanceController extends Controller
 
         $balances = $leaveTypes->map(function (LeaveType $type) use ($user, $year) {
             $balance = $user->leaveBalance($type->id, $year);
+            $base = $balance ? (float) $balance->entitled_days : (float) $type->default_days;
 
             return [
                 'type' => $type,
                 'balance' => $balance,
+                'base' => $base,
+                'seniority' => (float) ($balance?->carried_over ?? 0),
                 'entitled' => $balance ? $balance->totalEntitled() : (float) $type->default_days,
                 'used' => $balance?->used_days ?? 0,
                 'remaining' => $balance ? $balance->remaining() : (float) $type->default_days,

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AttachmentStorage;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -39,10 +41,12 @@ class ProfileController extends Controller
         if ($request->hasFile('avatar')) {
             $file = $request->file('avatar');
             $filename = now()->format('YmdHis') . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/avatars'), $filename);
+            $directory = AttachmentStorage::path('uploads/avatars');
+            File::ensureDirectoryExists($directory);
+            $file->move($directory, $filename);
 
             if ($user->avatar && str_starts_with($user->avatar, 'uploads/avatars/')) {
-                $oldPath = public_path($user->avatar);
+                $oldPath = AttachmentStorage::path($user->avatar);
                 if (file_exists($oldPath)) {
                     @unlink($oldPath);
                 }

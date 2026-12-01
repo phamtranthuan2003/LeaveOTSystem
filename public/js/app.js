@@ -296,32 +296,67 @@
         });
     }
 
-    /* ---------- Balance grant: switch leave type ---------- */
+    /* ---------- Balance grant: switch leave type + quick days ---------- */
     function initBalanceGrant(root) {
         $$("[data-grant-type]", root).forEach((select) => {
             const form = select.closest("form");
-            if (!form) return;
+            if (!form || form.dataset.grantBound === "1") return;
+            form.dataset.grantBound = "1";
 
             const typeName = $("[data-grant-type-name]", form);
-            const entitled = $("[data-grant-entitled]", form);
+            const base = $("[data-grant-base]", form);
+            const seniority = $("[data-grant-seniority]", form);
             const used = $("[data-grant-used]", form);
             const remaining = $("[data-grant-remaining]", form);
-            if (!typeName || !entitled || !used || !remaining) return;
+            const daysInput = $("[data-grant-days]", form);
+            const after = $("[data-grant-after]", form);
+            const warning = $("[data-grant-warning]", form);
 
             const fmt = (value) => {
                 const number = parseFloat(value);
                 return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(isNaN(number) ? 0 : number);
             };
+            const roundDays = (value) => Math.round(value * 10) / 10;
+            const currentRemaining = () => {
+                const option = select.options[select.selectedIndex];
+                const number = parseFloat(option?.getAttribute("data-remaining") ?? "0");
+                return isNaN(number) ? 0 : number;
+            };
+
             const render = () => {
                 const option = select.options[select.selectedIndex];
-                if (!option) return;
-                typeName.textContent = option.textContent.trim();
-                entitled.textContent = fmt(option.getAttribute("data-entitled"));
-                used.textContent = fmt(option.getAttribute("data-used"));
-                remaining.textContent = fmt(option.getAttribute("data-remaining"));
+                if (option) {
+                    if (typeName) typeName.textContent = option.textContent.trim();
+                    if (base) base.textContent = fmt(option.getAttribute("data-base") ?? option.getAttribute("data-entitled"));
+                    if (seniority) seniority.textContent = fmt(option.getAttribute("data-seniority") ?? "0");
+                    if (used) used.textContent = fmt(option.getAttribute("data-used"));
+                    if (remaining) remaining.textContent = fmt(option.getAttribute("data-remaining"));
+                }
+                if (!after) return;
+                const days = parseFloat(daysInput?.value ?? "0");
+                const result = roundDays(currentRemaining() + (isNaN(days) ? 0 : days));
+                after.textContent = fmt(result);
+                if (warning) {
+                    warning.classList.toggle("is-danger", result < 0);
+                    warning.textContent = result < 0
+                        ? "Quỹ không đủ để trừ"
+                        : (result <= 2 ? "Quỹ sẽ ở mức thấp" : "");
+                }
             };
 
             select.addEventListener("change", render);
+            daysInput?.addEventListener("input", render);
+
+            $$("[data-grant-preset]", form).forEach((chip) => {
+                chip.addEventListener("click", () => {
+                    if (!daysInput) return;
+                    const delta = parseFloat(chip.getAttribute("data-grant-preset") || "0");
+                    const base = parseFloat(daysInput.value || "0");
+                    daysInput.value = roundDays((isNaN(base) ? 0 : base) + (isNaN(delta) ? 0 : delta));
+                    daysInput.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+            });
+
             render();
         });
     }

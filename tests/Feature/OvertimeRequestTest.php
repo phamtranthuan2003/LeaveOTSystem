@@ -7,6 +7,7 @@ use App\Models\OvertimeRequest;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AttachmentStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -204,7 +205,7 @@ class OvertimeRequestTest extends TestCase
             '#^uploads/attachments/overtime/OT-\d{4}-\d{4}-nhan-vien-ot/\d{14}_[A-Za-z0-9]+\.jpg$#',
             $ot->attachment
         );
-        $this->assertFileExists(public_path($ot->attachment));
+        $this->assertFileExists(AttachmentStorage::path($ot->attachment));
 
         $this->actingAs($this->employee)
             ->get(route('overtime.show', $ot))
@@ -212,7 +213,7 @@ class OvertimeRequestTest extends TestCase
             ->assertSee('Hình ảnh minh chứng')
             ->assertSee(basename($ot->attachment));
 
-        File::deleteDirectory(dirname(public_path($ot->attachment)));
+        File::deleteDirectory(dirname(AttachmentStorage::path($ot->attachment)));
     }
 
     private function photo(): UploadedFile

@@ -169,7 +169,7 @@ class OvertimeRequestController extends Controller
             $steps = $approvals->submit($ot, 'overtime');
         } catch (\RuntimeException $e) {
             $ot->delete();
-            @unlink(public_path($attachmentPath));
+            @unlink(AttachmentStorage::path($attachmentPath));
 
             return back()->withInput()->withErrors(['approval' => $e->getMessage()]);
         }

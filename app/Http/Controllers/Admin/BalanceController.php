@@ -32,6 +32,13 @@ class BalanceController extends Controller
         $leaveTypeId = (int) $request->input('leave_type_id', $annual?->id);
         $selectedType = $leaveTypes->firstWhere('id', $leaveTypeId) ?? $annual;
 
+        $sort = in_array($request->input('sort'), ['name', 'name_desc', 'remaining_asc', 'used_desc'], true)
+            ? (string) $request->input('sort')
+            : 'name';
+        $fundStatus = in_array($request->input('fund_status'), ['out', 'low', 'ok', 'uninit'], true)
+            ? (string) $request->input('fund_status')
+            : 'all';
+
         $userQuery = User::query()
             ->where('status', 'active')
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
@@ -41,7 +48,33 @@ class BalanceController extends Controller
                     ->orWhere('employee_code', 'like', "%{$keyword}%"));
             });
 
-        $allIds = (clone $userQuery)->pluck('id');
+        $defaultEntitled = (float) ($selectedType?->default_days ?? 0);
+        $entitledExpr = null;
+        $remainingExpr = null;
+
+        if ($selectedType) {
+            $userQuery->leftJoin('leave_balances as lb', function ($join) use ($year, $selectedType) {
+                $join->on('lb.user_id', '=', 'users.id')
+                    ->where('lb.year', '=', $year)
+                    ->where('lb.leave_type_id', '=', $selectedType->id);
+            })->select('users.*');
+
+            $entitledExpr = 'COALESCE(lb.entitled_days, '.$defaultEntitled.') + COALESCE(lb.carried_over, 0)';
+            $remainingExpr = '('.$entitledExpr.' - COALESCE(lb.used_days, 0))';
+        }
+
+        match ($sort) {
+            'name_desc' => $userQuery->orderByDesc('users.name'),
+            'remaining_asc' => $remainingExpr
+                ? $userQuery->orderByRaw($remainingExpr.' asc')->orderBy('users.name')
+                : $userQuery->orderBy('users.name'),
+            'used_desc' => $remainingExpr
+                ? $userQuery->orderByRaw('COALESCE(lb.used_days, 0) desc')->orderBy('users.name')
+                : $userQuery->orderBy('users.name'),
+            default => $userQuery->orderBy('users.name'),
+        };
+
+        $allIds = (clone $userQuery)->pluck('users.id');
 
         $allBalances = $selectedType
             ? LeaveBalance::where('year', $year)
@@ -51,13 +84,53 @@ class BalanceController extends Controller
                 ->keyBy('user_id')
             : collect();
 
+        $riskCount = 0;
+        $uninitializedCount = 0;
+
+        foreach ($allIds as $userId) {
+            $balance = $allBalances->get($userId);
+            $entitled = $balance ? $balance->totalEntitled() : $defaultEntitled;
+            $remaining = $balance ? $balance->remaining() : $entitled;
+
+            if (! $balance) {
+                $uninitializedCount++;
+            }
+
+            if ($entitled > 0 && $remaining <= 2) {
+                $riskCount++;
+            }
+        }
+
         $summary = [
-            'entitled' => (float) $allBalances->sum(fn ($b) => $b->totalEntitled()),
+            'base' => (float) $allBalances->sum('entitled_days'),
+            'seniority' => (float) $allBalances->sum('carried_over'),
             'used' => (float) $allBalances->sum('used_days'),
             'remaining' => (float) $allBalances->sum(fn ($b) => $b->remaining()),
+            'utilization' => 0,
+            'risk' => $riskCount,
+            'uninitialized' => $uninitializedCount,
         ];
 
-        $users = $userQuery->with(['department', 'role'])->orderBy('name')->paginate(15)->withQueryString();
+        $totalQuota = $summary['base'] + $summary['seniority'];
+        $summary['utilization'] = $totalQuota > 0
+            ? (int) round($summary['used'] / $totalQuota * 100)
+            : 0;
+
+        $listQuery = clone $userQuery;
+
+        if ($selectedType && $fundStatus !== 'all') {
+            match ($fundStatus) {
+                'out' => $listQuery->whereRaw($remainingExpr.' <= 0')->whereRaw($entitledExpr.' > 0'),
+                'low' => $listQuery
+                    ->whereRaw($remainingExpr.' > 0')
+                    ->whereRaw($remainingExpr.' <= 2')
+                    ->whereRaw($entitledExpr.' > 0'),
+                'ok' => $listQuery->whereRaw($remainingExpr.' > 2'),
+                'uninit' => $listQuery->whereNull('lb.id'),
+            };
+        }
+
+        $users = $listQuery->with(['department', 'role'])->paginate(15)->withQueryString();
 
         $pageBalances = $selectedType
             ? LeaveBalance::where('year', $year)
@@ -77,7 +150,7 @@ class BalanceController extends Controller
 
         return view('admin.balances.index', compact(
             'year', 'years', 'leaveTypes', 'selectedType', 'users', 'pageBalances',
-            'pageTypeBalances', 'summary', 'departments'
+            'pageTypeBalances', 'summary', 'departments', 'sort', 'fundStatus', 'defaultEntitled'
         ));
     }
 

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Quỹ phép của tôi')
-@section('subtitle', 'Theo dõi số ngày phép được hưởng, đã dùng và còn lại')
+@section('subtitle', 'Theo dõi quỹ phép, thâm niên, ngày đã dùng và còn lại')
 
 @section('actions')
     @can('leave.create')
@@ -25,7 +25,7 @@
                 <span class="stat-icon"><svg class="icon"><use href="#i-wallet"></use></svg></span>
                 <div>
                     <div class="it-value">{{ rtrim(rtrim(number_format($sumEntitled, 1, ',', '.'), '0'), ',') }}</div>
-                    <div class="it-label">Ngày được hưởng</div>
+                    <div class="it-label">Quỹ + thâm niên</div>
                 </div>
             </div>
             <div class="info-tile">
@@ -82,11 +82,9 @@
                             </div>
                         </div>
                         <div class="text-right text-xs muted">
-                            <div>Được hưởng <b style="color: var(--ink)">{{ rtrim(rtrim(number_format($item['entitled'], 1, ',', '.'), '0'), ',') }}</b></div>
+                            <div>Quỹ phép <b style="color: var(--ink)">{{ rtrim(rtrim(number_format($item['base'], 1, ',', '.'), '0'), ',') }}</b></div>
+                            <div>Thâm niên <b style="color: var(--ink)">{{ rtrim(rtrim(number_format($item['seniority'], 1, ',', '.'), '0'), ',') }}</b></div>
                             <div>Đã dùng <b style="color: var(--ink)">{{ rtrim(rtrim(number_format($item['used'], 1, ',', '.'), '0'), ',') }}</b></div>
-                            @if ($item['balance']?->carried_over)
-                                <div>Thâm niên <b style="color: var(--ink)">{{ rtrim(rtrim(number_format($item['balance']->carried_over, 1, ',', '.'), '0'), ',') }}</b></div>
-                            @endif
                         </div>
                     </div>
 
@@ -151,7 +149,7 @@
                         <span class="list-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
                         <div class="list-body">
                             <div class="list-title">Phép năm cấp 1 ngày vào đầu mỗi tháng</div>
-                            <div class="list-meta">Kỳ phép năm bắt đầu từ tháng 3; ngày được hưởng reset về 1 vào tháng 3 rồi cộng thêm 1 ngày mỗi tháng.</div>
+                            <div class="list-meta">Kỳ phép năm bắt đầu từ tháng 3; ngày được hưởng reset về 1 vào tháng 3 rồi cộng thêm 1 ngày mỗi tháng. Còn lại = Quỹ phép + Thâm niên − Đã dùng.</div>
                         </div>
                     </div>
                     <div class="list-item">

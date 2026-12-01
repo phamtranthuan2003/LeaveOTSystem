@@ -1,10 +1,17 @@
 @extends('layouts.app')
 
-@section('title', 'Quỹ phép toàn công ty')
+@section('title', 'Quỹ phép nhân sự')
 @section('subtitle', 'Theo dõi, khởi tạo và điều chỉnh số ngày phép của từng nhân sự')
 
+@php
+    $fmt = fn ($value) => rtrim(rtrim(number_format((float) $value, 1, ',', '.'), '0'), ',');
+    $avatarTones = ['blue', 'orange', 'green', 'purple', 'red'];
+    $isCycleYear = $selectedType?->isAnnual() ?? false;
+    $hasFilter = request()->filled('q') || request()->filled('department_id') || request()->filled('fund_status') || $sort !== 'name';
+@endphp
+
 @section('content')
-    <form method="GET" action="{{ route('admin.balances.index') }}" class="filter-bar">
+    <form method="GET" action="{{ route('admin.balances.index') }}" class="filter-bar balances-filter">
         <div class="field search">
             <label for="q">Tìm nhân sự</label>
             <div class="input-group">
@@ -13,8 +20,8 @@
             </div>
         </div>
         <div class="field">
-            <label for="year">Năm</label>
-            <select id="year" name="year" class="select">
+            <label for="year">Kỳ phép</label>
+            <select id="year" name="year" class="select" data-auto-submit>
                 @foreach ($years as $option)
                     <option value="{{ $option }}" @selected($year === $option)>{{ $option }}</option>
                 @endforeach
@@ -22,7 +29,7 @@
         </div>
         <div class="field">
             <label for="leave_type_id">Loại phép</label>
-            <select id="leave_type_id" name="leave_type_id" class="select" data-searchable data-search-placeholder="Tìm loại phép…">
+            <select id="leave_type_id" name="leave_type_id" class="select" data-auto-submit data-searchable data-search-placeholder="Tìm loại phép…">
                 @foreach ($leaveTypes as $type)
                     <option value="{{ $type->id }}" @selected($selectedType?->id === $type->id)>{{ $type->name }}</option>
                 @endforeach
@@ -30,11 +37,30 @@
         </div>
         <div class="field">
             <label for="department_id">Phòng ban</label>
-            <select id="department_id" name="department_id" class="select" data-searchable data-search-placeholder="Tìm phòng ban…">
+            <select id="department_id" name="department_id" class="select" data-auto-submit data-searchable data-search-placeholder="Tìm phòng ban…">
                 <option value="">Tất cả</option>
                 @foreach ($departments as $department)
                     <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->name }}</option>
                 @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="fund_status">Trạng thái quỹ</label>
+            <select id="fund_status" name="fund_status" class="select" data-auto-submit>
+                <option value="all" @selected($fundStatus === 'all')>Tất cả</option>
+                <option value="ok" @selected($fundStatus === 'ok')>Còn trong quỹ (&gt; 2 ngày)</option>
+                <option value="low" @selected($fundStatus === 'low')>Sắp hết (≤ 2 ngày)</option>
+                <option value="out" @selected($fundStatus === 'out')>Đã dùng hết</option>
+                <option value="uninit" @selected($fundStatus === 'uninit')>Chưa khởi tạo</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="sort">Sắp xếp</label>
+            <select id="sort" name="sort" class="select" data-auto-submit>
+                <option value="name" @selected($sort === 'name')>Tên A → Z</option>
+                <option value="name_desc" @selected($sort === 'name_desc')>Tên Z → A</option>
+                <option value="remaining_asc" @selected($sort === 'remaining_asc')>Còn lại ít nhất</option>
+                <option value="used_desc" @selected($sort === 'used_desc')>Dùng nhiều nhất</option>
             </select>
         </div>
         <div class="filter-actions">
@@ -42,37 +68,46 @@
                 <svg class="icon"><use href="#i-filter"></use></svg>
                 Lọc
             </button>
-            <a href="{{ route('admin.balances.index') }}" class="btn btn-outline btn-sm">Xoá lọc</a>
+            @if ($hasFilter)
+                <a href="{{ route('admin.balances.index', ['year' => $year, 'leave_type_id' => $selectedType?->id]) }}" class="btn btn-outline btn-sm">Xoá lọc</a>
+            @endif
         </div>
     </form>
 
-    <div class="info-strip mb-20">
+    <div class="info-strip cols-5 mb-20">
         <div class="info-tile">
-            <span class="stat-icon info"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+            <span class="stat-icon info"><svg class="icon"><use href="#i-wallet"></use></svg></span>
             <div>
-                <div class="it-value">{{ rtrim(rtrim(number_format($summary['entitled'], 1, ',', '.'), '0'), ',') }}</div>
-                <div class="it-label">Ngày được hưởng · {{ $selectedType?->name ?? '—' }}</div>
+                <div class="it-value">{{ $fmt($summary['base']) }}</div>
+                <div class="it-label">Quỹ phép · {{ $selectedType?->name ?? '—' }}</div>
+            </div>
+        </div>
+        <div class="info-tile">
+            <span class="stat-icon purple"><svg class="icon"><use href="#i-layers"></use></svg></span>
+            <div>
+                <div class="it-value">{{ $fmt($summary['seniority']) }}</div>
+                <div class="it-label">Thâm niên · giữ qua kỳ phép</div>
             </div>
         </div>
         <div class="info-tile">
             <span class="stat-icon orange"><svg class="icon"><use href="#i-trend"></use></svg></span>
             <div>
-                <div class="it-value">{{ rtrim(rtrim(number_format($summary['used'], 1, ',', '.'), '0'), ',') }}</div>
-                <div class="it-label">Đã sử dụng</div>
+                <div class="it-value">{{ $fmt($summary['used']) }}</div>
+                <div class="it-label">Đã dùng · {{ $summary['utilization'] }}% tổng quỹ</div>
             </div>
         </div>
         <div class="info-tile">
-            <span class="stat-icon green"><svg class="icon"><use href="#i-wallet"></use></svg></span>
+            <span class="stat-icon green"><svg class="icon"><use href="#i-check"></use></svg></span>
             <div>
-                <div class="it-value">{{ rtrim(rtrim(number_format($summary['remaining'], 1, ',', '.'), '0'), ',') }}</div>
-                <div class="it-label">Còn lại</div>
+                <div class="it-value">{{ $fmt($summary['remaining']) }}</div>
+                <div class="it-label">Còn lại = Quỹ + Thâm niên − Đã dùng</div>
             </div>
         </div>
         <div class="info-tile">
-            <span class="stat-icon purple"><svg class="icon"><use href="#i-users"></use></svg></span>
+            <span class="stat-icon {{ $summary['risk'] > 0 ? 'amber' : 'green' }}"><svg class="icon"><use href="#i-alert"></use></svg></span>
             <div>
-                <div class="it-value">{{ $users->total() }}</div>
-                <div class="it-label">Nhân sự đang hoạt động</div>
+                <div class="it-value">{{ $summary['risk'] }}</div>
+                <div class="it-label">Sắp hết quỹ · còn ≤ 2 ngày</div>
             </div>
         </div>
     </div>
@@ -80,12 +115,18 @@
     <div class="card">
         <div class="card-head">
             <div>
-                <div class="card-title"><svg class="icon"><use href="#i-wallet"></use></svg> Quỹ phép năm {{ $year }}</div>
-                <div class="card-sub">Cộng/trừ nhanh hoặc chỉnh sửa trực tiếp ngày được hưởng, thâm niên và đã dùng</div>
+                <div class="card-title">
+                    <svg class="icon"><use href="#i-wallet"></use></svg>
+                    Quỹ phép {{ $isCycleYear ? 'kỳ 03/'.$year.' – 02/'.($year + 1) : 'năm '.$year }}
+                </div>
+                <div class="card-sub">
+                    {{ $users->total() }} nhân sự · {{ $summary['uninitialized'] }} chưa khởi tạo quỹ ·
+                    <b>Còn lại = Quỹ phép + Thâm niên − Đã dùng</b>
+                </div>
             </div>
             <div class="flex items-center gap-8">
                 @can('balance.view.all')
-                    <a href="{{ route('admin.balances.export-csv', request()->only(['year', 'leave_type_id', 'department_id', 'q'])) }}"
+                    <a href="{{ route('admin.balances.export-csv', request()->only(['year', 'leave_type_id', 'department_id', 'q', 'fund_status', 'sort'])) }}"
                        class="btn btn-outline btn-sm">
                         <svg class="icon"><use href="#i-download"></use></svg>
                         Xuất CSV
@@ -101,47 +142,77 @@
         </div>
         <div class="card-body flush">
             <div class="table-wrap">
-                <table class="data-table">
+                <table class="data-table balances-table">
                     <thead>
                         <tr>
                             <th>Nhân sự</th>
-                            <th>Phòng ban</th>
-                            <th>Được hưởng</th>
-                            <th>Thâm niên</th>
-                            <th>Đã dùng</th>
-                            <th>Còn lại</th>
-                            <th></th>
+                            <th class="num">Quỹ phép</th>
+                            <th class="num">Thâm niên</th>
+                            <th class="num">Đã dùng</th>
+                            <th class="num">Còn lại</th>
+                            <th class="text-right">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($users as $employee)
                             @php
                                 $balance = $pageBalances->get($employee->id);
-                                $entitled = $balance ? $balance->totalEntitled() : (float) ($selectedType?->default_days ?? 0);
-                                $used = $balance?->used_days ?? 0;
-                                $remaining = $balance ? $balance->remaining() : $entitled;
-                                $usedPct = $entitled > 0 ? min(100, ($used / $entitled) * 100) : 0;
+                                $base = (float) ($balance?->entitled_days ?? $defaultEntitled);
+                                $carried = (float) ($balance?->carried_over ?? 0);
+                                $used = (float) ($balance?->used_days ?? 0);
+                                $total = $base + $carried;
+                                $remaining = max(0, $total - $used);
+                                $usedPct = $total > 0 ? min(100, ($used / $total) * 100) : 0;
+                                $isUnset = ! $balance || $total <= 0;
+                                $rowTone = $isUnset ? 'is-unset' : ($remaining <= 0 ? 'is-out' : ($remaining <= 2 ? 'is-low' : ''));
+                                $remainTone = $isUnset ? 'muted' : ($remaining <= 0 ? 'danger' : ($remaining <= 2 ? 'warning' : 'success'));
                             @endphp
-                            <tr>
+                            <tr class="bal-row {{ $rowTone }}">
                                 <td>
-                                    <div class="cell-main">{{ $employee->name }}</div>
-                                    <div class="text-xs muted">{{ $employee->employee_code ?: $employee->email }}</div>
-                                </td>
-                                <td class="text-sm">{{ $employee->department?->name ?? '—' }}</td>
-                                <td class="num">{{ rtrim(rtrim(number_format($entitled, 1, ',', '.'), '0'), ',') }}</td>
-                                <td class="num">{{ rtrim(rtrim(number_format($balance?->carried_over ?? 0, 1, ',', '.'), '0'), ',') }}</td>
-                                <td>
-                                    <div class="flex items-center gap-8">
-                                        <span class="num">{{ rtrim(rtrim(number_format($used, 1, ',', '.'), '0'), ',') }}</span>
-                                        <div class="progress" style="width: 70px">
-                                            <span style="width: {{ $usedPct }}%; background: {{ $usedPct >= 100 ? '#d83b4b' : 'linear-gradient(90deg,#ffb955,#ef8a08)' }}"></span>
+                                    <div class="bal-person">
+                                        <span class="avatar avatar-sm {{ $avatarTones[$employee->id % count($avatarTones)] }}" style="border-radius: 9px; overflow: hidden">
+                                            @if ($employee->avatarUrl())
+                                                <img src="{{ $employee->avatarUrl() }}" alt="{{ $employee->name }}">
+                                            @else
+                                                {{ initials($employee->name) }}
+                                            @endif
+                                        </span>
+                                        <div class="bal-person-text">
+                                            <div class="cell-main">
+                                                {{ $employee->name }}
+                                                @unless ($balance)
+                                                    <span class="badge badge-muted no-dot">Chưa khởi tạo</span>
+                                                @endunless
+                                            </div>
+                                            <div class="text-xs muted">
+                                                {{ $employee->employee_code ?: $employee->email }}
+                                                @if ($employee->department)
+                                                    · {{ $employee->department->name }}
+                                                @endif
+                                            </div>
                                         </div>
                                     </div>
                                 </td>
-                                <td>
-                                    <span class="badge badge-{{ $remaining <= 0 ? 'danger' : ($remaining <= 2 ? 'warning' : 'success') }} no-dot">
-                                        {{ rtrim(rtrim(number_format($remaining, 1, ',', '.'), '0'), ',') }} ngày
-                                    </span>
+                                <td class="num">
+                                    <div class="bal-num">{{ $fmt($base) }}<span class="bal-unit">ngày</span></div>
+                                    <div class="text-xs muted">{{ $balance ? 'Được hưởng' : 'Mặc định' }}</div>
+                                </td>
+                                <td class="num">
+                                    <div class="bal-num {{ $carried > 0 ? '' : 'is-zero' }}">{{ $carried > 0 ? '+'.$fmt($carried) : '—' }}@if ($carried > 0)<span class="bal-unit">ngày</span>@endif</div>
+                                    <div class="text-xs muted">{{ $carried > 0 ? 'Giữ qua kỳ' : 'Chưa có' }}</div>
+                                </td>
+                                <td class="num">
+                                    <div class="bal-num">{{ $fmt($used) }}<span class="bal-unit">ngày</span></div>
+                                    <div class="bal-mini-bar"><span style="width: {{ $usedPct }}%"></span></div>
+                                    <div class="text-xs muted">{{ $total > 0 ? (int) round($usedPct).'% tổng quỹ' : '—' }}</div>
+                                </td>
+                                <td class="num">
+                                    <div class="bal-left-value tone-{{ $remainTone }}">
+                                        <b>{{ $fmt($remaining) }}</b><span>ngày</span>
+                                    </div>
+                                    <div class="text-xs muted">
+                                        {{ $isUnset ? 'Chưa có quỹ' : ($remaining <= 0 ? 'Đã dùng hết quỹ' : ($remaining <= 2 ? 'Sắp hết quỹ' : 'Còn trong quỹ')) }}
+                                    </div>
                                 </td>
                                 <td>
                                     <div class="cell-actions">
@@ -162,7 +233,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7">
+                                <td colspan="6">
                                     <div class="empty" style="padding: 30px">
                                         <strong>Không có nhân sự phù hợp</strong>
                                         <p>Thử thay đổi bộ lọc hoặc từ khoá tìm kiếm.</p>
@@ -207,12 +278,16 @@
                                     @foreach ($leaveTypes as $type)
                                         @php
                                             $typeBalance = $employeeTypeBalances->get($type->id);
-                                            $typeEntitled = $typeBalance ? $typeBalance->totalEntitled() : (float) $type->default_days;
+                                            $typeBase = $typeBalance ? (float) $typeBalance->entitled_days : (float) $type->default_days;
+                                            $typeSeniority = (float) ($typeBalance?->carried_over ?? 0);
+                                            $typeEntitled = $typeBase + $typeSeniority;
                                             $typeUsed = $typeBalance?->used_days ?? 0;
                                             $typeRemaining = $typeBalance ? $typeBalance->remaining() : $typeEntitled;
                                         @endphp
                                         <option value="{{ $type->id }}"
                                                 @selected($selectedType?->id === $type->id)
+                                                data-base="{{ $typeBase }}"
+                                                data-seniority="{{ $typeSeniority }}"
                                                 data-entitled="{{ $typeEntitled }}"
                                                 data-used="{{ $typeUsed }}"
                                                 data-remaining="{{ $typeRemaining }}">
@@ -222,21 +297,34 @@
                                 </select>
                                 <span class="text-xs muted">Áp dụng cho bất kỳ loại phép nào đang theo dõi quỹ.</span>
                             </div>
-                            <div class="field">
+                            <div class="field span-2">
                                 <label for="grant-days-{{ $employee->id }}">Số ngày <span class="req">*</span></label>
-                                <input id="grant-days-{{ $employee->id }}" name="days" type="number" step="0.5" min="-60" max="60" class="input" required placeholder="VD: 2 hoặc -1.5">
+                                <input id="grant-days-{{ $employee->id }}" name="days" type="number" step="0.5" min="-60" max="60" class="input" required placeholder="VD: 2 hoặc -1.5" data-grant-days>
+                                <div class="quick-days">
+                                    @foreach ([0.5, 1, 2, 3] as $quick)
+                                        <button type="button" class="quick-chip" data-grant-preset="{{ $quick }}">+{{ $fmt($quick) }}</button>
+                                    @endforeach
+                                    @foreach ([0.5, 1, 2] as $quick)
+                                        <button type="button" class="quick-chip minus" data-grant-preset="-{{ $quick }}">−{{ $fmt($quick) }}</button>
+                                    @endforeach
+                                </div>
                                 <span class="text-xs muted">Số dương để cộng, số âm để trừ.</span>
                             </div>
-                            <div class="field">
+                            <div class="field span-2">
                                 <label for="grant-note-{{ $employee->id }}">Lý do <span class="req">*</span></label>
                                 <input id="grant-note-{{ $employee->id }}" name="note" type="text" class="input" required minlength="3" maxlength="255" placeholder="VD: Thưởng phép thâm niên">
                             </div>
                         </div>
                         <div class="note-box mt-16" data-grant-current>
                             Hiện tại (<span data-grant-type-name>{{ $selectedType?->name }}</span>):
-                            được hưởng <b data-grant-entitled>{{ rtrim(rtrim(number_format($balance?->totalEntitled() ?? ($selectedType?->default_days ?? 0), 1, ',', '.'), '0'), ',') }}</b>
-                            · đã dùng <b data-grant-used>{{ rtrim(rtrim(number_format($balance?->used_days ?? 0, 1, ',', '.'), '0'), ',') }}</b>
-                            · còn lại <b data-grant-remaining>{{ rtrim(rtrim(number_format($balance?->remaining() ?? ($selectedType?->default_days ?? 0), 1, ',', '.'), '0'), ',') }}</b> ngày
+                            quỹ phép <b data-grant-base>{{ $fmt($balance?->entitled_days ?? $defaultEntitled) }}</b>
+                            · thâm niên <b data-grant-seniority>{{ $fmt($balance?->carried_over ?? 0) }}</b>
+                            · đã dùng <b data-grant-used>{{ $fmt($balance?->used_days ?? 0) }}</b>
+                            · còn lại <b data-grant-remaining>{{ $fmt($balance?->remaining() ?? $defaultEntitled) }}</b> ngày
+                            <div class="mt-8">
+                                Sau điều chỉnh: <b data-grant-after>—</b> ngày
+                                <span class="grant-warning" data-grant-warning></span>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-foot">
@@ -267,7 +355,7 @@
                     <div class="modal-body">
                         <div class="form-grid">
                             <div class="field">
-                                <label for="entitled-{{ $employee->id }}">Ngày được hưởng <span class="req">*</span></label>
+                                <label for="entitled-{{ $employee->id }}">Quỹ phép (được hưởng) <span class="req">*</span></label>
                                 <input id="entitled-{{ $employee->id }}" name="entitled_days" type="number" step="0.5" min="0" max="60" class="input" value="{{ old('entitled_days', $balance?->entitled_days ?? $selectedType?->default_days ?? 0) }}" required>
                             </div>
                             <div class="field">
@@ -285,7 +373,7 @@
                         </div>
                         <div class="note-box mt-16">
                             Hồ sơ hiện tại: <b>{{ $balance ? 'đã khởi tạo' : 'chưa khởi tạo (đang dùng mặc định)' }}</b>.
-                            Công thức còn lại = Được hưởng + Thâm niên − Đã dùng.
+                            <b>Còn lại = Quỹ phép + Thâm niên − Đã dùng</b> (trường Quỹ phép không gồm thâm niên).
                         </div>
                     </div>
                     <div class="modal-foot">

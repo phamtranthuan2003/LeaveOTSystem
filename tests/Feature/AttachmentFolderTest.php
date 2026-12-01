@@ -7,6 +7,7 @@ use App\Models\LeaveType;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AttachmentStorage;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -77,8 +78,8 @@ class AttachmentFolderTest extends TestCase
             '#^uploads/attachments/leave/NP-\d{4}-\d{4}-nhan-vien-nghi/\d{14}_[A-Za-z0-9]+\.jpg$#',
             $leave->attachment
         );
-        $this->assertFileExists(public_path($leave->attachment));
+        $this->assertFileExists(AttachmentStorage::path($leave->attachment));
 
-        File::deleteDirectory(dirname(public_path($leave->attachment)));
+        File::deleteDirectory(dirname(AttachmentStorage::path($leave->attachment)));
     }
 }

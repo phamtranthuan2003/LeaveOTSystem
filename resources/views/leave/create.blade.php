@@ -243,7 +243,7 @@
                                     <div style="font-size: 28px; font-weight: 800; color: var(--navy-900); line-height: 1.2" id="bp-remaining">—</div>
                                 </div>
                                 <div class="text-right text-sm muted">
-                                    <div>Được hưởng</div>
+                                    <div>Quỹ + thâm niên</div>
                                     <div class="strong" style="color: var(--ink)" id="bp-entitled">—</div>
                                 </div>
                             </div>

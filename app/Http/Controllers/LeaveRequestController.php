@@ -157,15 +157,15 @@ class LeaveRequestController extends Controller
         try {
             $approvals->updateLeaveRequest($leave, $data + ['attachment' => $newAttachmentPath ?? $oldAttachment], (float) $data['total_days']);
         } catch (\RuntimeException $e) {
-            if ($newAttachmentPath && file_exists(public_path($newAttachmentPath))) {
-                @unlink(public_path($newAttachmentPath));
+            if ($newAttachmentPath && file_exists(AttachmentStorage::path($newAttachmentPath))) {
+                @unlink(AttachmentStorage::path($newAttachmentPath));
             }
 
             return back()->withInput()->withErrors(['leave_type_id' => $e->getMessage()]);
         }
 
-        if ($newAttachmentPath && $oldAttachment && file_exists(public_path($oldAttachment))) {
-            @unlink(public_path($oldAttachment));
+        if ($newAttachmentPath && $oldAttachment && file_exists(AttachmentStorage::path($oldAttachment))) {
+            @unlink(AttachmentStorage::path($oldAttachment));
         }
 
         $leave->refresh();
@@ -246,8 +246,8 @@ class LeaveRequestController extends Controller
         try {
             $steps = $approvals->submit($leave, 'leave');
         } catch (\RuntimeException $e) {
-            if ($attachmentPath && file_exists(public_path($attachmentPath))) {
-                @unlink(public_path($attachmentPath));
+            if ($attachmentPath && file_exists(AttachmentStorage::path($attachmentPath))) {
+                @unlink(AttachmentStorage::path($attachmentPath));
             }
             $leave->delete();
 
@@ -567,8 +567,8 @@ class LeaveRequestController extends Controller
 
         $approvals->deleteLeaveRequest($leave);
 
-        if ($attachment && file_exists(public_path($attachment))) {
-            @unlink(public_path($attachment));
+        if ($attachment && file_exists(AttachmentStorage::path($attachment))) {
+            @unlink(AttachmentStorage::path($attachment));
         }
 
         AuditLogger::log('leave.delete', 'leave', "Xoá đơn nghỉ {$code} của {$owner}");
