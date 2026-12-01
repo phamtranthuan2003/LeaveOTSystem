@@ -37,6 +37,7 @@
         initRangeHints(root);
         initSearchableSelects(root);
         initDepartmentManagerFilter(root);
+        initOrgTree(root);
         initAutoSubmit(root);
         restoreSidebarScroll();
     }
@@ -840,6 +841,44 @@
 
             deptSelect.addEventListener("change", () => apply(true));
             apply(false);
+        });
+    }
+
+    /* ---------- Org tree ---------- */
+    function initOrgTree(root) {
+        $$("[data-org-tree]", root).forEach((tree) => {
+            if (tree.dataset.orgBound === "1") return;
+            tree.dataset.orgBound = "1";
+
+            tree.addEventListener("click", (e) => {
+                const toggle = e.target.closest("[data-org-toggle]");
+                if (!toggle) return;
+                const node = toggle.closest(".org-node");
+                if (!node) return;
+                const collapsed = node.classList.toggle("is-collapsed");
+                toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            });
+        });
+
+        $$("[data-org-expand-all]", root).forEach((btn) => {
+            if (btn.dataset.orgBound === "1") return;
+            btn.dataset.orgBound = "1";
+            btn.addEventListener("click", () => setOrgTreeCollapsed(root, false));
+        });
+
+        $$("[data-org-collapse-all]", root).forEach((btn) => {
+            if (btn.dataset.orgBound === "1") return;
+            btn.dataset.orgBound = "1";
+            btn.addEventListener("click", () => setOrgTreeCollapsed(root, true));
+        });
+    }
+
+    function setOrgTreeCollapsed(root, collapsed) {
+        $$("[data-org-tree] .org-node", root).forEach((node) => {
+            node.classList.toggle("is-collapsed", collapsed);
+        });
+        $$("[data-org-tree] [data-org-toggle]", root).forEach((toggle) => {
+            toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
         });
     }
 

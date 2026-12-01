@@ -157,7 +157,7 @@ Quyền được kiểm tra 3 lớp: middleware `can:` trên route, `@can` trong
 
 **HR / Admin**
 - Nhân sự (tạo/sửa/khoá tài khoản, reset mật khẩu, gán vai trò–phòng ban–quản lý).
-- Phòng ban dạng cây (4 cấp: Tập đoàn → Khối/Ban → Phòng → Nhóm).
+- Phòng ban dạng cây (4 cấp: Tập đoàn → Khối/Ban → Phòng → Nhóm): thu gọn/mở rộng từng nhánh, tìm kiếm giữ nguyên cấp trên, lọc trạng thái, đổi thứ tự bằng nút mũi tên và thêm đơn vị trực thuộc ngay trên nhánh.
 - Danh mục loại nghỉ phép (màu, ngày mặc định, trừ quỹ, bắt buộc tệp, có lương).
 - Ngày lễ theo năm.
 - Quỹ phép: tổng hợp toàn công ty, khởi tạo theo năm, thâm niên (không reset vào tháng 3), **cộng/trừ nhanh ngày phép cho bất kỳ nhân sự** (có lý do, ghi audit log và gửi thông báo), điều chỉnh thủ công từng chỉ số.

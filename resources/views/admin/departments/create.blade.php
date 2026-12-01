@@ -19,7 +19,13 @@
                     <div class="card-title"><svg class="icon"><use href="#i-info"></use></svg> Gợi ý cấu trúc</div>
                 </div>
                 <div class="card-body">
-                    <div class="note-box">
+                    @if ($prefilledParent && ($parentNode = $parents->firstWhere('id', $prefilledParent)))
+                        <div class="alert alert-info">
+                            <svg class="icon"><use href="#i-branch"></use></svg>
+                            <div>Đang thêm đơn vị trực thuộc <b>{{ $parentNode->name }}</b>.</div>
+                        </div>
+                    @endif
+                    <div class="note-box {{ $prefilledParent ? 'mt-12' : '' }}">
                         Hệ thống hỗ trợ 4 cấp: <b>Tập đoàn → Khối/Ban → Phòng → Nhóm</b>. Cấp bậc được tính tự động từ đơn vị cấp trên.
                     </div>
                     <div class="note-box mt-12">
@@ -52,7 +58,7 @@
                             <select id="parent_id" name="parent_id" class="select" data-searchable data-search-placeholder="Tìm đơn vị…">
                                 <option value="">— Cấp cao nhất (Tập đoàn) —</option>
                                 @foreach ($parents as $parent)
-                                    <option value="{{ $parent->id }}" @selected((string) old('parent_id') === (string) $parent->id)>
+                                    <option value="{{ $parent->id }}" @selected((string) old('parent_id', $prefilledParent ?? '') === (string) $parent->id)>
                                         {{ str_repeat('— ', max(0, $parent->level - 1)) }}{{ $parent->name }}
                                     </option>
                                 @endforeach

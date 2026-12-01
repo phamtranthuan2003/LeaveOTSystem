@@ -136,6 +136,8 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:department.update')->name('departments.update');
         Route::post('/departments/{department}/toggle', [DepartmentController::class, 'toggle'])
             ->middleware('can:department.toggle')->name('departments.toggle');
+        Route::post('/departments/{department}/move', [DepartmentController::class, 'move'])
+            ->middleware('can:department.update')->name('departments.move');
         Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])
             ->middleware('can:department.delete')->name('departments.destroy');
 
