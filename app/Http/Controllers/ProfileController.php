@@ -2,13 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AttachmentStorage;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -30,30 +27,10 @@ class ProfileController extends Controller
             'phone'       => ['nullable', 'string', 'max:30'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
             'address'     => ['nullable', 'string', 'max:255'],
-            'avatar'      => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'name.required'  => 'Vui lòng nhập họ tên.',
             'email.unique'   => 'Email này đã được sử dụng bởi tài khoản khác.',
-            'avatar.image'   => 'Ảnh đại diện phải là tệp hình ảnh.',
-            'avatar.max'     => 'Ảnh đại diện tối đa 2MB.',
         ]);
-
-        if ($request->hasFile('avatar')) {
-            $file = $request->file('avatar');
-            $filename = now()->format('YmdHis') . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $directory = AttachmentStorage::path('uploads/avatars');
-            File::ensureDirectoryExists($directory);
-            $file->move($directory, $filename);
-
-            if ($user->avatar && str_starts_with($user->avatar, 'uploads/avatars/')) {
-                $oldPath = AttachmentStorage::path($user->avatar);
-                if (file_exists($oldPath)) {
-                    @unlink($oldPath);
-                }
-            }
-
-            $data['avatar'] = 'uploads/avatars/' . $filename;
-        }
 
         $user->update($data);
 

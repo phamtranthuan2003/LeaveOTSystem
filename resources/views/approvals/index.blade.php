@@ -79,11 +79,7 @@
                 <div class="flex items-start gap-16 flex-wrap">
                     <div class="cell-user" style="min-width: 0">
                         <span class="avatar {{ $isLeaveDoc ? '' : 'orange' }}">
-                            @if ($doc->user?->avatarUrl())
-                                <img src="{{ $doc->user->avatarUrl() }}" alt="">
-                            @else
-                                {{ initials($doc->user?->name) }}
-                            @endif
+                            {{ initials($doc->user?->name) }}
                         </span>
                         <div style="min-width: 0">
                             <div style="font-size: 15px; font-weight: 800; color: var(--navy-900)">{{ $doc->user?->name }}</div>

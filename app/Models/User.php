@@ -16,7 +16,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'email', 'password', 'employee_code', 'role_id', 'department_id',
-        'manager_id', 'position', 'phone', 'avatar', 'join_date', 'date_of_birth',
+        'manager_id', 'position', 'phone', 'join_date', 'date_of_birth',
         'address', 'status',
     ];
 
@@ -153,15 +153,6 @@ class User extends Authenticatable
         if ($affected > 0) {
             $this->forgot_attendance_credits = 1;
         }
-    }
-
-    public function avatarUrl(): ?string
-    {
-        if (! $this->avatar) {
-            return null;
-        }
-
-        return asset($this->avatar);
     }
 
     public function managerChain(): array

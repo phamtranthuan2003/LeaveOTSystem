@@ -20,11 +20,7 @@
                 <div class="card-body">
                     <div class="profile-side" style="text-align: center">
                         <span class="avatar avatar-xl {{ $user->status === 'active' ? 'blue' : 'red' }}" style="overflow: hidden">
-                            @if ($user->avatarUrl())
-                                <img src="{{ $user->avatarUrl() }}" alt="{{ $user->name }}">
-                            @else
-                                {{ initials($user->name) }}
-                            @endif
+                            {{ initials($user->name) }}
                         </span>
                         <div style="font-size: 16px; font-weight: 800; color: var(--navy-900)">{{ $user->name }}</div>
                         <div class="text-sm muted">{{ $user->position ?: 'Chưa cập nhật chức danh' }}</div>

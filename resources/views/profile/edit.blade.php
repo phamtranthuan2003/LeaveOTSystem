@@ -8,13 +8,8 @@
         <div class="grid" style="align-content: start">
             <div class="card">
                 <div class="card-body profile-side">
-                    <span class="avatar avatar-xl {{ $user->role ? role_tone($user->role->slug) : '' }}" id="avatar-preview-wrap">
-                        @if ($user->avatarUrl())
-                            <img src="{{ $user->avatarUrl() }}" alt="{{ $user->name }}" id="avatar-preview">
-                        @else
-                            <span id="avatar-initials">{{ initials($user->name) }}</span>
-                            <img src="" alt="" id="avatar-preview" style="display: none">
-                        @endif
+                    <span class="avatar avatar-xl {{ $user->role ? role_tone($user->role->slug) : '' }}">
+                        {{ initials($user->name) }}
                     </span>
                     <h2>{{ $user->name }}</h2>
                     <div class="role-line">{{ $user->position ?: 'Nhân viên' }}</div>
@@ -127,18 +122,6 @@
                                 <input id="address" name="address" type="text" class="input @error('address') is-invalid @enderror" value="{{ old('address', $user->address) }}" maxlength="255" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành">
                                 @error('address')<span class="error-text">{{ $message }}</span>@enderror
                             </div>
-                            <div class="field span-2">
-                                <label for="avatar">Ảnh đại diện</label>
-                                <div class="upload-zone">
-                                    <svg class="icon icon-lg"><use href="#i-user"></use></svg>
-                                    <div style="flex: 1; min-width: 0">
-                                        <input id="avatar" name="avatar" type="file" accept=".jpg,.jpeg,.png,.webp" class="w-full">
-                                        <div class="help" style="margin-top: 4px">JPG, PNG hoặc WEBP · tối đa 2MB. Ảnh cũ sẽ được thay thế.</div>
-                                    </div>
-                                </div>
-                                @error('avatar')<span class="error-text">{{ $message }}</span>@enderror
-                            </div>
-
                             <div class="form-section-title span-2">Thông tin công việc (không thể chỉnh sửa)</div>
                             <div class="field">
                                 <label>Mã nhân sự</label>
@@ -228,30 +211,3 @@
         </div>
     </div>
 @endsection
-
-@push('scripts')
-<script>
-    (function () {
-        function initAvatarPreview() {
-        var input = document.getElementById('avatar');
-        var preview = document.getElementById('avatar-preview');
-        var initials = document.getElementById('avatar-initials');
-        if (!input || !preview) return;
-
-        input.addEventListener('change', function () {
-            var file = input.files && input.files[0];
-            if (!file) return;
-            var reader = new FileReader();
-            reader.onload = function (event) {
-                preview.src = event.target.result;
-                preview.style.display = 'block';
-                if (initials) initials.style.display = 'none';
-            };
-            reader.readAsDataURL(file);
-        });
-        }
-        document.addEventListener('DOMContentLoaded', initAvatarPreview);
-        document.addEventListener('app:page-updated', initAvatarPreview);
-    })();
-</script>
-@endpush

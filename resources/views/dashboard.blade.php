@@ -74,11 +74,7 @@
         </div>
         <div class="hero-profile">
             <span class="avatar">
-                @if ($user->avatarUrl())
-                    <img src="{{ $user->avatarUrl() }}" alt="{{ $user->name }}">
-                @else
-                    {{ initials($user->name) }}
-                @endif
+                {{ initials($user->name) }}
             </span>
             <strong>{{ $user->name }}</strong>
             <span>{{ $user->position ?: 'Nhân viên' }}</span>
@@ -288,11 +284,7 @@
                     @endphp
                     <div class="list-item" style="padding: 14px 22px; border-bottom: 1px solid var(--line-soft); display: flex">
                         <span class="avatar {{ $isLeaveDoc ? '' : 'orange' }}">
-                            @if ($doc->user?->avatarUrl())
-                                <img src="{{ $doc->user->avatarUrl() }}" alt="">
-                            @else
-                                {{ initials($doc->user?->name) }}
-                            @endif
+                            {{ initials($doc->user?->name) }}
                         </span>
                         <div class="list-body">
                             <div class="list-title">
@@ -335,11 +327,7 @@
                 @forelse ($onLeaveToday->take(6) as $leave)
                     <div class="flex items-center gap-12" style="padding: 9px 0; border-bottom: 1px dashed var(--line-soft)">
                         <span class="avatar avatar-sm">
-                            @if ($leave->user?->avatarUrl())
-                                <img src="{{ $leave->user->avatarUrl() }}" alt="">
-                            @else
-                                {{ initials($leave->user?->name) }}
-                            @endif
+                            {{ initials($leave->user?->name) }}
                         </span>
                         <div style="min-width: 0">
                             <div class="text-sm strong">{{ $leave->user?->name }}</div>

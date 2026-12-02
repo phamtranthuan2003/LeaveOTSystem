@@ -58,7 +58,7 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Ảnh đại diện tải lên được lưu tại `public/uploads/avatars` (không cần `storage:link`).
+Tệp đính kèm của đơn nghỉ phép / OT được lưu tại `public/uploads/attachments` (không cần `storage:link`).
 
 ### Chạy bằng Apache của XAMPP (thư mục htdocs)
 
@@ -209,5 +209,5 @@ php artisan optimize:clear         # Xoá cache config/route/view
 
 - Đổi `APP_URL`, `APP_ENV=production`, `APP_DEBUG=false` trong `.env`.
 - Đặt mật khẩu MySQL thay vì `root` trống; đổi mật khẩu tài khoản admin demo.
-- Ứng dụng ghi file vào `storage/logs` và `public/uploads/avatars` → cần quyền ghi.
+- Ứng dụng ghi file vào `storage/logs` và `public/uploads/attachments` → cần quyền ghi.
 - Không commit file `.env` lên kho mã nguồn.

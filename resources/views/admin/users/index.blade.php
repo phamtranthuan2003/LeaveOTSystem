@@ -132,11 +132,7 @@
                                 <td>
                                     <div class="flex items-center gap-12">
                                         <span class="avatar avatar-sm {{ $avatarTones[$employee->id % count($avatarTones)] }}" style="border-radius: 9px; overflow: hidden">
-                                            @if ($employee->avatarUrl())
-                                                <img src="{{ $employee->avatarUrl() }}" alt="{{ $employee->name }}">
-                                            @else
-                                                {{ initials($employee->name) }}
-                                            @endif
+                                            {{ initials($employee->name) }}
                                         </span>
                                         <div>
                                             <div class="cell-main">{{ $employee->name }}</div>

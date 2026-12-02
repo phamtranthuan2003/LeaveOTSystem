@@ -75,11 +75,7 @@
                 <div class="card-head">
                     <div class="cell-user">
                         <span class="avatar avatar-lg">
-                            @if ($leave->user?->avatarUrl())
-                                <img src="{{ $leave->user->avatarUrl() }}" alt="{{ $leave->user->name }}">
-                            @else
-                                {{ initials($leave->user?->name) }}
-                            @endif
+                            {{ initials($leave->user?->name) }}
                         </span>
                         <div>
                             <div class="card-title">{{ $leave->user?->name }}</div>

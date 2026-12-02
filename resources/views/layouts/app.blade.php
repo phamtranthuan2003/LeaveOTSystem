@@ -222,12 +222,8 @@
 
                 <div class="dropdown" data-dropdown>
                     <button type="button" class="user-chip" data-dropdown-toggle>
-                        <span class="avatar avatar-sm {{ $layoutUser->avatarTone ?? '' }}">
-                            @if ($layoutUser->avatarUrl())
-                                <img src="{{ $layoutUser->avatarUrl() }}" alt="{{ $layoutUser->name }}">
-                            @else
-                                {{ initials($layoutUser->name) }}
-                            @endif
+                        <span class="avatar avatar-sm">
+                            {{ initials($layoutUser->name) }}
                         </span>
                         <span class="user-chip-text">
                             <strong>{{ $layoutUser->name }}</strong>

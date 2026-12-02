@@ -56,11 +56,7 @@
                 <div class="card-head">
                     <div class="cell-user">
                         <span class="avatar avatar-lg orange">
-                            @if ($overtime->user?->avatarUrl())
-                                <img src="{{ $overtime->user->avatarUrl() }}" alt="{{ $overtime->user->name }}">
-                            @else
-                                {{ initials($overtime->user?->name) }}
-                            @endif
+                            {{ initials($overtime->user?->name) }}
                         </span>
                         <div>
                             <div class="card-title">{{ $overtime->user?->name }}</div>

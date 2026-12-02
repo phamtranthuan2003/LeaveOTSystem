@@ -179,11 +179,7 @@
                                     <td>
                                         <div class="cell-user">
                                             <span class="avatar avatar-sm orange">
-                                                @if ($ot->user?->avatarUrl())
-                                                    <img src="{{ $ot->user->avatarUrl() }}" alt="">
-                                                @else
-                                                    {{ initials($ot->user?->name) }}
-                                                @endif
+                                                {{ initials($ot->user?->name) }}
                                             </span>
                                             <span>
                                                 <span class="cell-main" style="display: block">{{ $ot->user?->name }}</span>

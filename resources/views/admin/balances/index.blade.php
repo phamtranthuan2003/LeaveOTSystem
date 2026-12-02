@@ -171,11 +171,7 @@
                                 <td>
                                     <div class="bal-person">
                                         <span class="avatar avatar-sm {{ $avatarTones[$employee->id % count($avatarTones)] }}" style="border-radius: 9px; overflow: hidden">
-                                            @if ($employee->avatarUrl())
-                                                <img src="{{ $employee->avatarUrl() }}" alt="{{ $employee->name }}">
-                                            @else
-                                                {{ initials($employee->name) }}
-                                            @endif
+                                            {{ initials($employee->name) }}
                                         </span>
                                         <div class="bal-person-text">
                                             <div class="cell-main">
