@@ -13,11 +13,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
-class InternProbationLeavePolicyTest extends TestCase
+class ProbationLeavePolicyTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $intern;
     private User $probation;
     private User $employee;
     private LeaveType $annual;
@@ -31,16 +30,14 @@ class InternProbationLeavePolicyTest extends TestCase
         Mail::fake();
         Carbon::setTestNow(Carbon::create(2026, 12, 1, 9, 0));
 
-        $internRole = $this->makeRole('tts', 'Thực Tập Sinh');
         $probationRole = $this->makeRole('thu-viec-tts', 'Thử việc');
         $employeeRole = $this->makeRole('employee', 'Nhân viên');
         $hrRole = $this->makeRole('hr', 'Nhân sự');
 
-        foreach ([$internRole, $probationRole, $employeeRole] as $role) {
+        foreach ([$probationRole, $employeeRole] as $role) {
             $this->grant($role, ['leave.create', 'leave.view.own', 'leave.edit', 'leave.cancel.own']);
         }
 
-        $this->intern = $this->makeUser('intern@test.vn', $internRole, 'Thực tập sinh');
         $this->probation = $this->makeUser('probation@test.vn', $probationRole, 'Thử việc');
         $this->employee = $this->makeUser('employee@test.vn', $employeeRole, 'Nhân viên');
         $this->makeUser('hr@test.vn', $hrRole, 'Nhân sự');
@@ -55,18 +52,6 @@ class InternProbationLeavePolicyTest extends TestCase
         Carbon::setTestNow();
 
         parent::tearDown();
-    }
-
-    public function test_intern_create_form_only_lists_unpaid_late_early_and_business_trip(): void
-    {
-        $this->actingAs($this->intern)
-            ->get(route('leave.create'))
-            ->assertOk()
-            ->assertSee('Nghỉ không lương')
-            ->assertSee('Đi muộn / về sớm')
-            ->assertSee('Đi công tác')
-            ->assertDontSee('Nghỉ phép năm')
-            ->assertDontSee('Nghỉ ốm');
     }
 
     public function test_probation_create_form_lists_all_types_except_annual_leave(): void
@@ -88,32 +73,6 @@ class InternProbationLeavePolicyTest extends TestCase
             ->assertOk()
             ->assertSee('Nghỉ phép năm')
             ->assertSee('Nghỉ ốm');
-    }
-
-    public function test_intern_cannot_submit_annual_or_sick_leave(): void
-    {
-        $this->actingAs($this->intern)
-            ->post(route('leave.store'), $this->leavePayload($this->annual->id))
-            ->assertSessionHasErrors('leave_type_id');
-
-        $this->actingAs($this->intern)
-            ->post(route('leave.store'), $this->leavePayload($this->sick->id))
-            ->assertSessionHasErrors('leave_type_id');
-
-        $this->assertDatabaseCount('leave_requests', 0);
-    }
-
-    public function test_intern_can_submit_unpaid_leave(): void
-    {
-        $this->actingAs($this->intern)
-            ->post(route('leave.store'), $this->leavePayload($this->unpaid->id))
-            ->assertSessionHasNoErrors()
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('leave_requests', [
-            'user_id' => $this->intern->id,
-            'leave_type_id' => $this->unpaid->id,
-        ]);
     }
 
     public function test_probation_cannot_submit_annual_leave_but_can_submit_sick_leave(): void
@@ -157,11 +116,11 @@ class InternProbationLeavePolicyTest extends TestCase
         ]);
     }
 
-    public function test_edit_page_and_update_keep_intern_out_of_annual_leave(): void
+    public function test_edit_page_and_update_keep_probation_out_of_annual_leave(): void
     {
         $leave = LeaveRequest::create([
             'code' => LeaveRequest::nextCode(),
-            'user_id' => $this->intern->id,
+            'user_id' => $this->probation->id,
             'leave_type_id' => $this->unpaid->id,
             'start_date' => '2026-12-03',
             'end_date' => '2026-12-03',
@@ -174,13 +133,13 @@ class InternProbationLeavePolicyTest extends TestCase
             'balance_deducted' => false,
         ]);
 
-        $this->actingAs($this->intern)
+        $this->actingAs($this->probation)
             ->get(route('leave.edit', $leave))
             ->assertOk()
             ->assertSee('Nghỉ không lương')
             ->assertDontSee('Nghỉ phép năm');
 
-        $this->actingAs($this->intern)
+        $this->actingAs($this->probation)
             ->put(route('leave.update', $leave), $this->leavePayload($this->annual->id))
             ->assertSessionHasErrors('leave_type_id');
 
@@ -190,14 +149,9 @@ class InternProbationLeavePolicyTest extends TestCase
         ]);
     }
 
-    public function test_monthly_accrual_skips_interns_but_still_accrues_for_probation(): void
+    public function test_monthly_accrual_still_accrues_for_probation_and_employees(): void
     {
         $this->artisan('leave:accrue-personal')->assertSuccessful();
-
-        $this->assertDatabaseMissing('leave_balances', [
-            'user_id' => $this->intern->id,
-            'leave_type_id' => $this->annual->id,
-        ]);
 
         $probation = $this->annualBalance($this->probation);
         $this->assertNotNull($probation);

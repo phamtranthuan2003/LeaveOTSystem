@@ -12,8 +12,6 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    public const ROLE_INTERN = 'tts';
-
     public const ROLE_PROBATION = 'thu-viec-tts';
 
     protected $fillable = [
@@ -99,11 +97,6 @@ class User extends Authenticatable
         return $this->isRole('admin');
     }
 
-    public function isIntern(): bool
-    {
-        return $this->isRole(self::ROLE_INTERN);
-    }
-
     public function isProbation(): bool
     {
         return $this->isRole(self::ROLE_PROBATION);
@@ -111,10 +104,6 @@ class User extends Authenticatable
 
     public function canUseLeaveType(LeaveType $type): bool
     {
-        if ($this->isIntern()) {
-            return in_array($type->code, LeaveType::INTERN_ALLOWED_CODES, true);
-        }
-
         if ($this->isProbation()) {
             return ! $type->isAnnual();
         }

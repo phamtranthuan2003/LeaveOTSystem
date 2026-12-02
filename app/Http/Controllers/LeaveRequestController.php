@@ -148,7 +148,7 @@ class LeaveRequestController extends Controller
         }
 
         if (! $owner->canUseLeaveType($leaveType)) {
-            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage($owner)]);
+            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage()]);
         }
 
         $data = $this->prepareRequestData($request, $owner, $leaveType, $calculator, $leave);
@@ -197,7 +197,7 @@ class LeaveRequestController extends Controller
         }
 
         if (! $user->canUseLeaveType($leaveType)) {
-            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage($user)]);
+            return back()->withInput()->withErrors(['leave_type_id' => $this->leaveTypeNotAllowedMessage()]);
         }
 
         $data = $this->prepareRequestData($request, $user, $leaveType, $calculator, null);
@@ -653,11 +653,9 @@ class LeaveRequestController extends Controller
             ->with('success', "Đã xoá đơn nghỉ {$code}.");
     }
 
-    protected function leaveTypeNotAllowedMessage(User $user): string
+    protected function leaveTypeNotAllowedMessage(): string
     {
-        return $user->isIntern()
-            ? 'Thực tập sinh chỉ được chọn nghỉ không lương, đi muộn / về sớm hoặc đi công tác.'
-            : 'Thử việc không được chọn đơn nghỉ phép năm.';
+        return 'Thử việc không được chọn đơn nghỉ phép năm.';
     }
 
     protected function canEditLeave(User $user, LeaveRequest $leave): bool

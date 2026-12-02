@@ -100,7 +100,7 @@ class BalanceService
     }
 
     /**
-     * Cộng 1 ngày cho mỗi nhân sự đang làm việc (trừ thực tập sinh), mỗi kỳ chỉ cộng một lần.
+     * Cộng 1 ngày cho mỗi nhân sự đang làm việc, mỗi kỳ chỉ cộng một lần.
      */
     public function accrueMonthly(LeaveType $type, CarbonInterface $month): int
     {
@@ -110,7 +110,6 @@ class BalanceService
         $accrued = 0;
 
         User::active()
-            ->whereDoesntHave('role', fn ($q) => $q->where('slug', User::ROLE_INTERN))
             ->chunkById(200, function ($users) use ($type, $year, $marker, $month, $isAnnual, &$accrued) {
             foreach ($users as $user) {
                 $changed = DB::transaction(function () use ($user, $type, $year, $marker, $month, $isAnnual) {

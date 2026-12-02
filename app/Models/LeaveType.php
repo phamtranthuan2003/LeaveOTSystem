@@ -13,9 +13,6 @@ class LeaveType extends Model
     public const CATEGORY_BUSINESS_TRIP = 'business_trip';
     public const CATEGORY_FORGOT_ATTENDANCE = 'forgot_attendance';
 
-    /** Thực tập sinh chỉ được chọn: nghỉ không lương, đi muộn / về sớm, đi công tác. */
-    public const INTERN_ALLOWED_CODES = ['UL', 'LATE', 'TRIP'];
-
     public const CATEGORIES = [
         self::CATEGORY_LEAVE,
         self::CATEGORY_LATE_EARLY,
@@ -55,10 +52,6 @@ class LeaveType extends Model
 
     public function scopeAvailableFor(Builder $query, User $user): Builder
     {
-        if ($user->isIntern()) {
-            return $query->whereIn('code', self::INTERN_ALLOWED_CODES);
-        }
-
         if ($user->isProbation() && ($annual = static::annual())) {
             $query->where('id', '!=', $annual->id);
         }
