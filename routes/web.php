@@ -18,9 +18,10 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OvertimeRequestController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => auth()->check() ? redirect()->route(home_route_name()) : redirect()->route('login'));
+Route::get('/', fn () => Auth::check() ? redirect()->route(home_route_name()) : redirect()->route('login'));
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

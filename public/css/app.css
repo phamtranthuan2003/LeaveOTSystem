@@ -364,6 +364,9 @@ ul { margin: 0; padding-left: 18px; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-2-1 { grid-template-columns: 1.65fr 1fr; }
 .grid-1-2 { grid-template-columns: 1fr 1.65fr; }
+/* Khi phần còn lại bị ẩn theo quyền, card duy nhất giãn toàn chiều rộng thay vì bỏ trống cột. */
+.grid-2-1 > .card:only-child,
+.grid-1-2 > .card:only-child { grid-column: 1 / -1; }
 .span-2 { grid-column: span 2; }
 
 /* ============ Stats ============ */

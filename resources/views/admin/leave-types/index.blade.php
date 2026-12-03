@@ -19,6 +19,9 @@
 @endsection
 
 @section('content')
+    @php
+        $canEdit = auth()->user()->hasPermission($editing ? 'leavetype.update' : 'leavetype.create');
+    @endphp
     <div class="grid grid-2-1">
         <div class="card">
             <div class="card-head">
@@ -108,7 +111,7 @@
                                     <td colspan="9">
                                         <div class="empty" style="padding: 30px">
                                             <strong>Chưa có loại nghỉ nào</strong>
-                                            <p>Thêm loại nghỉ đầu tiên ở biểu mẫu bên phải.</p>
+                                            <p>{{ $canEdit ? 'Thêm loại nghỉ đầu tiên ở biểu mẫu bên phải.' : 'Hiện chưa có loại nghỉ nào được khai báo.' }}</p>
                                         </div>
                                     </td>
                                 </tr>
@@ -119,7 +122,7 @@
             </div>
         </div>
 
-        @if (auth()->user()->hasPermission($editing ? 'leavetype.update' : 'leavetype.create'))
+        @if ($canEdit)
         <div class="card">
             <div class="card-head">
                 <div class="card-title">

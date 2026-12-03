@@ -19,6 +19,9 @@
 @endsection
 
 @section('content')
+    @php
+        $canEdit = auth()->user()->hasPermission($editing ? 'holiday.update' : 'holiday.create');
+    @endphp
     <div class="grid grid-2-1">
         <div class="card">
             <div class="card-head">
@@ -86,7 +89,7 @@
                                     <td colspan="4">
                                         <div class="empty" style="padding: 30px">
                                             <strong>Chưa có ngày lễ trong năm {{ $year }}</strong>
-                                            <p>Thêm ngày lễ ở biểu mẫu bên phải để hệ thống tính đúng ngày công.</p>
+                                            <p>{{ $canEdit ? 'Thêm ngày lễ ở biểu mẫu bên phải để hệ thống tính đúng ngày công.' : 'Hiện chưa có ngày lễ nào được khai báo trong năm này.' }}</p>
                                         </div>
                                     </td>
                                 </tr>
@@ -97,7 +100,7 @@
             </div>
         </div>
 
-        @if (auth()->user()->hasPermission($editing ? 'holiday.update' : 'holiday.create'))
+        @if ($canEdit)
         <div class="card">
             <div class="card-head">
                 <div class="card-title">
