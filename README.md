@@ -90,7 +90,7 @@ Mật khẩu chung cho **tất cả** tài khoản demo: `Everland@123`
 |---|---|---|---|
 | Admin | `admin@everland.vn` | Nguyễn Hoàng Anh | Toàn quyền hệ thống, mọi module quản trị |
 | Tổng Giám đốc | `director@everland.vn` | Trần Minh Quân | Duyệt cấp cao nhất, xem báo cáo toàn công ty |
-| HR | `hr@everland.vn` | Phạm Thu Hà | Quản lý nhân sự, quỹ phép, bước duyệt HR cuối của đơn nghỉ |
+| HR | `hr@everland.vn` | HR | Quản lý nhân sự, quỹ phép, bước duyệt HR cuối của đơn nghỉ/OT |
 | Giám đốc Khối KD | `manager@everland.vn` | Lê Văn Hùng | Duyệt chuỗi Khối Kinh doanh, xem team & báo cáo |
 | Giám đốc Khối DA | `manager2@everland.vn` | Đỗ Thị Mai | Duyệt chuỗi Khối Dự án / Thiết kế |
 | Trưởng phòng KT | `ketoan@everland.vn` | Võ Quốc Bảo | Duyệt chuỗi Kế toán |
@@ -108,11 +108,11 @@ Các tài khoản nhân viên khác: `huong.ly@`, `thang.phan@`, `khoi.dang@`, `
 Chuỗi duyệt được dựng tự động từ **Quản lý trực tiếp** (`manager_id`) của người gửi đơn:
 
 ```
-Nhân viên → Trưởng nhóm → Trưởng phòng/Trưởng khối → Giám đốc → (HR chỉ với đơn nghỉ phép)
+Nhân viên → Trưởng nhóm → Trưởng phòng/Trưởng khối → Giám đốc → HR (bước chốt cuối với cả đơn nghỉ phép và OT)
 ```
 
 - **Đơn nghỉ phép:** duyệt qua chuỗi quản lý + thêm bước cuối **HR**; HR luôn là bước chốt cuối kể cả khi HR nằm trong chuỗi quản lý trực tiếp.
-- **Đơn OT:** chỉ duyệt qua chuỗi quản lý.
+- **Đơn OT:** duyệt qua chuỗi quản lý + thêm bước cuối **HR**; HR luôn là bước chốt cuối giống đơn nghỉ phép.
 - **Lịch làm việc:** Thứ 2 – Thứ 6 (8:00–17:30) tính 1 ngày công; Thứ 7 làm buổi sáng (8:00–12:00) tính 0,5 ngày; Chủ nhật và ngày lễ nghỉ.
 - Từ chối ở bất kỳ bước nào → dừng toàn bộ chuỗi, người gửi nhận thông báo kèm lý do.
 - Duyệt đến bước cuối → tự động **trừ quỹ phép** (với loại nghỉ có cấu hình trừ quỹ).
