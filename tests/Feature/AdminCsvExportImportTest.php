@@ -102,6 +102,45 @@ class AdminCsvExportImportTest extends TestCase
         $this->assertSame(['EVG-0001', 'Nguyễn Văn A', 'Phòng Kế toán', '5', '3'], $employeeRow);
     }
 
+    public function test_balances_csv_export_excludes_admin_and_hr_accounts(): void
+    {
+        $year = LeaveBalance::cycleYear();
+        $hrRole = Role::create(['slug' => 'hr', 'name' => 'Nhân sự']);
+
+        $hr = User::create([
+            'name' => 'Nhân sự Hoa',
+            'email' => 'hr.balance@test.vn',
+            'employee_code' => 'EVG-HR1',
+            'password' => 'password123',
+            'role_id' => $hrRole->id,
+            'status' => 'active',
+        ]);
+
+        foreach ([$this->employee, $hr] as $user) {
+            LeaveBalance::create([
+                'user_id' => $user->id,
+                'year' => $year,
+                'leave_type_id' => $this->annual->id,
+                'entitled_days' => 5,
+                'carried_over' => 0,
+                'used_days' => 0,
+            ]);
+        }
+
+        $rows = $this->csvRows($this->actingAs($this->admin)
+            ->get(route('admin.balances.export-csv', [
+                'year' => $year,
+                'leave_type_id' => $this->annual->id,
+            ]))
+            ->streamedContent());
+
+        $codes = array_column(array_slice($rows, 1), 0);
+
+        $this->assertContains('EVG-0001', $codes);
+        $this->assertNotContains('EVG-HR1', $codes);
+        $this->assertNotContains('EVG-ADMIN', $codes);
+    }
+
     public function test_balances_csv_import_defaults_to_annual_leave_and_zero_used_days(): void
     {
         $csv = implode("\n", [
@@ -259,7 +298,7 @@ class AdminCsvExportImportTest extends TestCase
         $this->assertSame(0, Role::where('slug', 'admin')->first()->permissions()->count());
     }
 
-    public function test_balances_import_template_lists_all_staff_with_blank_columns(): void
+    public function test_balances_import_template_lists_staff_without_admin_or_hr(): void
     {
         $year = LeaveBalance::cycleYear();
 
@@ -274,10 +313,10 @@ class AdminCsvExportImportTest extends TestCase
             ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
             $rows[0]
         );
-        $this->assertCount(3, $rows);
+        $this->assertCount(2, $rows);
 
         $this->assertSame(['EVG-0001', 'Nguyễn Văn A', 'Phòng Kế toán', '', ''], $this->findRow($rows, 'EVG-0001'));
-        $this->assertSame(['EVG-ADMIN', 'Quản trị viên', '—', '', ''], $this->findRow($rows, 'EVG-ADMIN'));
+        $this->assertNotContains('EVG-ADMIN', array_column(array_slice($rows, 1), 0));
     }
 
     public function test_balances_import_from_template_skips_blank_rows_and_keeps_existing_values(): void

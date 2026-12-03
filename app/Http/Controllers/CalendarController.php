@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
+use App\Models\User;
+use App\Support\CsvFile;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CalendarController extends Controller
 {
@@ -34,6 +37,7 @@ class CalendarController extends Controller
             ->whereDate('start_date', '<=', $gridEnd)
             ->whereDate('end_date', '>=', $gridStart)
             ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
             ->get();
 
         $pendingOwn = LeaveRequest::with(['user', 'leaveType'])
@@ -47,6 +51,7 @@ class CalendarController extends Controller
             ->where('status', 'approved')
             ->whereBetween('ot_date', [$gridStart->toDateString(), $gridEnd->toDateString()])
             ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
             ->get();
 
         $holidays = Holiday::whereBetween('holiday_date', [$gridStart->toDateString(), $gridEnd->toDateString()])
@@ -132,5 +137,95 @@ class CalendarController extends Controller
             'user', 'month', 'monthLabel', 'prevMonth', 'nextMonth', 'weeks',
             'approvedLeaveCount', 'otCount', 'seesAll'
         ));
+    }
+
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $user = $request->user();
+
+        try {
+            $month = $request->filled('month')
+                ? Carbon::createFromFormat('Y-m', $request->input('month'))->startOfMonth()
+                : now()->startOfMonth();
+        } catch (\Throwable $e) {
+            $month = now()->startOfMonth();
+        }
+
+        $start = $month->copy()->startOfMonth();
+        $end = $month->copy()->endOfMonth();
+        $seesAll = $user->hasPermission('leave.view.all');
+
+        $leaves = LeaveRequest::with('leaveType')
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $end->toDateString())
+            ->whereDate('end_date', '>=', $start->toDateString())
+            ->when(! $seesAll, fn ($q) => $q->where('user_id', $user->id))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
+            ->get();
+
+        $marks = [];
+        $legend = [];
+
+        foreach ($leaves as $leave) {
+            $code = $leave->leaveType?->code ?: 'NP';
+            $legend[$code] = $leave->leaveType?->name ?? 'Nghỉ phép';
+            $suffix = match ($leave->day_type) {
+                'morning' => ' (sáng)',
+                'afternoon' => ' (chiều)',
+                default => '',
+            };
+
+            $day = $leave->start_date->copy()->max($start);
+            $last = $leave->end_date->copy()->min($end);
+
+            while ($day->lte($last)) {
+                $marks[$leave->user_id][$day->day][] = $code.$suffix;
+                $day->addDay();
+            }
+        }
+
+        $staff = User::with('department')
+            ->where('status', 'active')
+            ->when(! $seesAll, fn ($q) => $q->where('id', $user->id))
+            ->when($seesAll, fn ($q) => $q->excludingAdminAndHr())
+            ->get()
+            ->sortBy(fn (User $employee) => mb_strtolower(($employee->department?->name ?? '~').'|'.$employee->name))
+            ->values();
+
+        $days = range(1, $end->day);
+
+        $headers = array_merge(
+            ['STT', 'MNV', 'Họ và tên', 'Bộ phận'],
+            array_map('strval', $days)
+        );
+
+        $rows = [];
+
+        foreach ($staff as $index => $employee) {
+            $row = [
+                $index + 1,
+                (string) $employee->employee_code,
+                $employee->name,
+                $employee->department?->name ?? '',
+            ];
+
+            foreach ($days as $day) {
+                $row[] = implode(' / ', $marks[$employee->id][$day] ?? []);
+            }
+
+            $rows[] = $row;
+        }
+
+        if ($legend !== []) {
+            ksort($legend);
+            $rows[] = [];
+            $rows[] = ['Ký hiệu loại phép'];
+
+            foreach ($legend as $code => $name) {
+                $rows[] = [$code, $name];
+            }
+        }
+
+        return CsvFile::download('lich-nghi-'.$month->format('Y-m').'.csv', $headers, $rows);
     }
 }

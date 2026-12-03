@@ -30,8 +30,14 @@ class DashboardController extends Controller
         $scopeLeave = fn ($query) => $query->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds));
         $scopeOt = fn ($query) => $query->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds));
 
-        $pendingLeaveCount = (clone LeaveRequest::where('status', 'pending'))->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))->count();
-        $pendingOtCount = (clone OvertimeRequest::where('status', 'pending'))->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))->count();
+        $pendingLeaveCount = (clone LeaveRequest::where('status', 'pending'))
+            ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
+            ->count();
+        $pendingOtCount = (clone OvertimeRequest::where('status', 'pending'))
+            ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
+            ->count();
 
         $onLeaveToday = LeaveRequest::with(['user.department', 'leaveType'])
             ->where('status', 'approved')
@@ -39,10 +45,11 @@ class DashboardController extends Controller
             ->whereDate('start_date', '<=', $today)
             ->whereDate('end_date', '>=', $today)
             ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
             ->get();
 
         $otHoursMonth = (float) OvertimeRequest::where('status', 'approved')
-            ->when($seesAll, fn ($q) => $q, fn ($q) => $q->where('user_id', $user->id))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()), fn ($q) => $q->where('user_id', $user->id))
             ->whereBetween('ot_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
             ->sum('hours');
 
@@ -57,7 +64,7 @@ class DashboardController extends Controller
             ? [
                 [
                     'icon' => 'users', 'tone' => 'primary', 'label' => 'Nhân sự đang hoạt động',
-                    'value' => User::active()->count(), 'suffix' => 'người',
+                    'value' => User::active()->excludingAdminAndHr()->count(), 'suffix' => 'người',
                     'hint' => 'Trên toàn hệ thống', 'url' => route('admin.users.index'),
                 ],
                 [
@@ -98,6 +105,7 @@ class DashboardController extends Controller
             ->whereIn('status', ['pending', 'approved'])
             ->whereYear('start_date', $year)
             ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+            ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
             ->get()
             ->groupBy('leave_type_id')
             ->map(fn ($group) => [
@@ -120,18 +128,20 @@ class DashboardController extends Controller
 
             $monthlyOt[] = round((float) OvertimeRequest::where('status', 'approved')
                 ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+                ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
                 ->whereBetween('ot_date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->sum('hours'), 1);
 
             $monthlyLeave[] = round((float) LeaveRequest::where('status', 'approved')
                 ->whereHas('leaveType', fn ($q) => $q->where('category', 'leave'))
                 ->when(! $seesAll, fn ($q) => $q->whereIn('user_id', $scopeIds))
+                ->when($seesAll, fn ($q) => $q->whereHas('user', fn ($u) => $u->excludingAdminAndHr()))
                 ->whereBetween('start_date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->sum('total_days'), 1);
         }
 
         $headcount = $seesAll
-            ? Department::withCount(['users' => fn ($q) => $q->where('status', 'active')])
+            ? Department::withCount(['users' => fn ($q) => $q->where('status', 'active')->excludingAdminAndHr()])
                 ->where('active', true)
                 ->having('users_count', '>', 0)
                 ->orderByDesc('users_count')

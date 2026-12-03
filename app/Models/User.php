@@ -87,6 +87,14 @@ class User extends Authenticatable
         return $query->where('status', 'active');
     }
 
+    /**
+     * Loại tài khoản quản trị hệ thống và HR khỏi các danh sách, báo cáo và tổng hợp nhân sự.
+     */
+    public function scopeExcludingAdminAndHr($query)
+    {
+        return $query->whereDoesntHave('role', fn ($role) => $role->whereIn('slug', ['admin', 'hr']));
+    }
+
     public function isRole(string ...$slugs): bool
     {
         return $this->role !== null && in_array($this->role->slug, $slugs, true);

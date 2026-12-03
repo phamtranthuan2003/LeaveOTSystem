@@ -18,7 +18,7 @@ class DepartmentController extends Controller
     public function index(Request $request): View
     {
         $departments = Department::with(['manager.role', 'parent'])
-            ->withCount('users')
+            ->withCount(['users' => fn ($query) => $query->excludingAdminAndHr()])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
@@ -57,7 +57,7 @@ class DepartmentController extends Controller
             'active' => $departments->where('active', true)->count(),
         ];
 
-        $unassigned = User::active()->whereNull('department_id')->count();
+        $unassigned = User::active()->excludingAdminAndHr()->whereNull('department_id')->count();
         $showing = $visibleIds === null ? $departments->count() : count($visibleIds);
 
         return view('admin.departments.index', compact(
@@ -110,7 +110,7 @@ class DepartmentController extends Controller
     public function exportCsv(): StreamedResponse
     {
         $departments = Department::with(['parent', 'manager'])
-            ->withCount('users')
+            ->withCount(['users' => fn ($query) => $query->excludingAdminAndHr()])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();

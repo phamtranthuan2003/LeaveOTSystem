@@ -65,9 +65,10 @@ class LoginMessageTest extends TestCase
         Department::create(['code' => 'PH-OLD', 'name' => 'Phòng cũ', 'parent_id' => $root->id, 'level' => 2, 'active' => false]);
 
         $adminRole = Role::create(['slug' => 'admin', 'name' => 'Quản trị hệ thống']);
-        Role::create(['slug' => 'employee', 'name' => 'Nhân viên']);
+        $employeeRole = Role::create(['slug' => 'employee', 'name' => 'Nhân viên']);
 
-        User::create(['name' => 'Nhân sự 1', 'email' => 'a@everland.vn', 'password' => 'matkhau123', 'role_id' => $adminRole->id, 'status' => 'active']);
+        User::create(['name' => 'Quản trị 1', 'email' => 'a@everland.vn', 'password' => 'matkhau123', 'role_id' => $adminRole->id, 'status' => 'active']);
+        User::create(['name' => 'Nhân viên 1', 'email' => 'nhanvien@everland.vn', 'password' => 'matkhau123', 'role_id' => $employeeRole->id, 'status' => 'active']);
         User::create(['name' => 'Nhân sự 2', 'email' => 'b@everland.vn', 'password' => 'matkhau123', 'role_id' => $adminRole->id, 'status' => 'inactive']);
 
         $this->get(route('login'))

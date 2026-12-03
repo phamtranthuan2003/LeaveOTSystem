@@ -31,6 +31,7 @@ class ReportExportTest extends TestCase
         parent::setUp();
 
         $adminRole = Role::create(['slug' => 'admin', 'name' => 'Quản trị hệ thống']);
+        $employeeRole = Role::create(['slug' => 'employee', 'name' => 'Nhân viên']);
 
         $this->admin = User::create([
             'name' => 'Quản trị viên',
@@ -46,7 +47,7 @@ class ReportExportTest extends TestCase
             'name' => 'Nguyễn Văn A',
             'email' => 'a@test.vn',
             'password' => 'password123',
-            'role_id' => $adminRole->id,
+            'role_id' => $employeeRole->id,
             'employee_code' => 'EVG-0001',
             'position' => 'Kế toán viên',
             'department_id' => $this->department->id,
@@ -274,6 +275,69 @@ class ReportExportTest extends TestCase
         @unlink($path);
     }
 
+    public function test_reports_exclude_admin_and_hr_accounts(): void
+    {
+        $hrRole = Role::create(['slug' => 'hr', 'name' => 'Nhân sự']);
+
+        $hr = User::create([
+            'name' => 'Nhân sự Hoa',
+            'email' => 'hr.report@test.vn',
+            'password' => 'password123',
+            'role_id' => $hrRole->id,
+            'employee_code' => 'EVG-HR01',
+            'department_id' => $this->department->id,
+            'status' => 'active',
+        ]);
+
+        $adminStaff = User::create([
+            'name' => 'Quản trị Bình',
+            'email' => 'admin.report@test.vn',
+            'password' => 'password123',
+            'role_id' => $this->admin->role_id,
+            'employee_code' => 'EVG-AD01',
+            'department_id' => $this->department->id,
+            'status' => 'active',
+        ]);
+
+        $this->makeLeave('approved', 1, now()->startOfYear()->addMonths(4)->addDays(1));
+        $hrLeave = $this->makeLeave('approved', 2, now()->startOfYear()->addMonths(4)->addDays(2), $hr);
+        $adminLeave = $this->makeLeave('approved', 3, now()->startOfYear()->addMonths(4)->addDays(3), $adminStaff);
+
+        [$details, $detailsPath] = $this->loadWorkbook(
+            $this->actingAs($this->admin)->get(route('reports.export.details', [
+                'tab' => 'leave',
+                'year' => now()->year,
+            ]))->streamedContent()
+        );
+
+        $cells = $this->flatValues($details, 'Chi tiết');
+
+        $this->assertContains('EVG-0001', $cells);
+        $this->assertNotContains('EVG-HR01', $cells);
+        $this->assertNotContains('EVG-AD01', $cells);
+        $this->assertNotContains($hrLeave->code, $cells);
+        $this->assertNotContains($adminLeave->code, $cells);
+        @unlink($detailsPath);
+
+        [$spreadsheet, $path] = $this->loadWorkbook(
+            $this->actingAs($this->admin)->get(route('reports.export', [
+                'tab' => 'leave',
+                'year' => now()->year,
+            ]))->streamedContent()
+        );
+
+        $roster = $spreadsheet->getSheetByName('Bảng phép năm');
+        $names = [];
+        for ($row = 4; $row <= 10; $row++) {
+            $names[] = (string) $roster->getCell("C{$row}")->getValue();
+        }
+
+        $this->assertContains('Nguyễn Văn A', $names);
+        $this->assertNotContains('Nhân sự Hoa', $names);
+        $this->assertNotContains('Quản trị Bình', $names);
+        @unlink($path);
+    }
+
     /**
      * @return array{0: Spreadsheet, 1: string}
      */
@@ -331,11 +395,11 @@ class ReportExportTest extends TestCase
         return $charts;
     }
 
-    private function makeLeave(string $status, float $days, $startDate): LeaveRequest
+    private function makeLeave(string $status, float $days, $startDate, ?User $user = null): LeaveRequest
     {
         return LeaveRequest::create([
             'code' => LeaveRequest::nextCode(),
-            'user_id' => $this->employee->id,
+            'user_id' => ($user ?? $this->employee)->id,
             'leave_type_id' => $this->annual->id,
             'start_date' => $startDate->toDateString(),
             'end_date' => $startDate->toDateString(),

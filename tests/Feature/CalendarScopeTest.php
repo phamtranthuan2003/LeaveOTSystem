@@ -85,6 +85,21 @@ class CalendarScopeTest extends TestCase
             ->assertSee('Công ty');
     }
 
+    public function test_company_calendar_hides_admin_and_hr_entries(): void
+    {
+        $adminRole = $this->makeRole('admin', ['calendar.view']);
+        $admin = $this->makeUser('admin@test.vn', $adminRole, 'Quản trị Bình');
+
+        $this->makeLeave($admin);
+        $this->makeLeave($this->employee);
+
+        $this->actingAs($this->hr)
+            ->get(route('calendar.index'))
+            ->assertOk()
+            ->assertSee('Nhân viên Nam')
+            ->assertDontSee('Quản trị Bình');
+    }
+
     private function makeLeave(User $user): LeaveRequest
     {
         return LeaveRequest::create([

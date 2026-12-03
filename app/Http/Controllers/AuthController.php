@@ -34,7 +34,7 @@ class AuthController extends Controller
                 'departments' => Department::where('active', true)->where('level', '>=', 2)->count(),
                 'roles'       => Role::count(),
                 'levels'      => (int) Department::where('active', true)->max('level'),
-                'staff'       => User::where('status', 'active')->count(),
+                'staff'       => User::where('status', 'active')->excludingAdminAndHr()->count(),
             ];
         } catch (\Throwable) {
             return null;

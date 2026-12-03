@@ -329,6 +329,7 @@ class ReportController extends Controller
             ?? LeaveType::query()->where('deduct_balance', true)->orderBy('id')->first();
 
         $users = User::query()
+            ->excludingAdminAndHr()
             ->with('department')
             ->when($filters['department_id'], fn ($query) => $query->where('department_id', $filters['department_id']))
             ->when($scopedIds !== null, fn ($query) => $query->whereIn('id', $scopedIds))
@@ -343,6 +344,7 @@ class ReportController extends Controller
                 ->where('leave_type_id', $alType->id)
                 ->whereYear('start_date', $year)
                 ->where('status', 'approved')
+                ->whereHas('user', fn ($query) => $query->excludingAdminAndHr())
                 ->get(['user_id', 'start_date', 'total_days']);
 
             foreach ($leaves as $leave) {
@@ -668,7 +670,8 @@ class ReportController extends Controller
                         ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$filters['q'].'%')
                             ->orWhere('employee_code', 'like', '%'.$filters['q'].'%'));
                 }))
-                ->when($scopedIds, fn ($q) => $q->whereIn('user_id', $scopedIds));
+                ->when($scopedIds, fn ($q) => $q->whereIn('user_id', $scopedIds))
+                ->whereHas('user', fn ($uq) => $uq->excludingAdminAndHr());
         }
 
         return OvertimeRequest::query()
@@ -683,7 +686,8 @@ class ReportController extends Controller
                     ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$filters['q'].'%')
                         ->orWhere('employee_code', 'like', '%'.$filters['q'].'%'));
             }))
-            ->when($scopedIds, fn ($q) => $q->whereIn('user_id', $scopedIds));
+            ->when($scopedIds, fn ($q) => $q->whereIn('user_id', $scopedIds))
+            ->whereHas('user', fn ($uq) => $uq->excludingAdminAndHr());
     }
 
     protected function summarize($rows, string $tab): array

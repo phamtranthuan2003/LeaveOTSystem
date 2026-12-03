@@ -4,6 +4,10 @@
 @section('subtitle', $seesAll ? 'Toàn công ty · ' . $monthLabel : 'Chỉ đơn của bạn · ' . $monthLabel)
 
 @section('actions')
+    <a href="{{ route('calendar.export', ['month' => $month->format('Y-m')]) }}" class="btn btn-outline btn-sm">
+        <svg class="icon"><use href="#i-download"></use></svg>
+        Xuất CSV
+    </a>
     @can('leave.create')
         <a href="{{ route('leave.create') }}" class="btn btn-primary btn-sm">
             <svg class="icon"><use href="#i-plus"></use></svg>

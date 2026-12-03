@@ -58,7 +58,7 @@ class UserController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
-        $users = $this->applyStaffFilters($this->staffScope($request->user()), $request)
+        $users = $this->applyStaffFilters($this->staffScope($request->user())->excludingAdminAndHr(), $request)
             ->with(['role', 'department', 'manager'])
             ->orderBy('name')
             ->get();

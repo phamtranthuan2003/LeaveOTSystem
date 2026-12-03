@@ -200,6 +200,7 @@ class AdminCsvExportTest extends TestCase
 
         $this->assertContains('Nguyễn Văn A', $names);
         $this->assertNotContains('Quản trị viên', $names);
+        $this->assertNotContains('HR xem danh sách', $names);
     }
 
     private function csvRows(string $content): array

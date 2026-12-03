@@ -41,6 +41,7 @@ class BalanceController extends Controller
 
         $userQuery = User::query()
             ->where('status', 'active')
+            ->excludingAdminAndHr()
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $keyword = trim((string) $request->input('q'));
@@ -245,6 +246,7 @@ class BalanceController extends Controller
 
         $rows = User::query()
             ->where('status', 'active')
+            ->excludingAdminAndHr()
             ->with('department')
             ->orderBy('name')
             ->get()
@@ -463,6 +465,7 @@ class BalanceController extends Controller
     {
         return User::query()
             ->where('status', 'active')
+            ->excludingAdminAndHr()
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $keyword = trim((string) $request->input('q'));
