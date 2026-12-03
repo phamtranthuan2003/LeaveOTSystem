@@ -24,10 +24,10 @@
                         (Trưởng nhóm → Trưởng phòng → Giám đốc) để tạo các bước duyệt cho đơn nghỉ phép và OT.
                     </div>
                     <div class="note-box mt-12">
-                        Đơn nghỉ phép có thêm bước duyệt cuối của <b>HR</b>. Đơn OT chỉ duyệt qua chuỗi quản lý.
+                        Đơn nghỉ phép và đơn OT đều có thêm bước duyệt cuối của <b>HR</b>.
                     </div>
                     <div class="note-box mt-12">
-                        <b>Quản lý trực tiếp</b> chỉ hiển thị nhân sự cùng phòng ban với tài khoản đang tạo. Một người có thể làm quản lý cho nhiều nhân sự.
+                        <b>Quản lý trực tiếp</b> có thể chọn bất kỳ nhân sự đang hoạt động. Một người có thể làm quản lý cho nhiều nhân sự.
                     </div>
                     <div class="kv-grid mt-16">
                         <div class="kv-item"><div class="k">Cấp bậc vai trò</div><div class="v">Theo ma trận quyền</div></div>
@@ -104,14 +104,16 @@
                         <div class="field">
                             <label for="manager_id">Quản lý trực tiếp</label>
                             <select id="manager_id" name="manager_id" class="select @error('manager_id') is-invalid @enderror"
-                                    data-searchable data-search-placeholder="Tìm quản lý trong phòng ban…"
-                                    data-manager-scope="department_id" data-manager-pool='@json($managerPool)'>
-                                <option value="">— Chọn phòng ban trước —</option>
-                                @if (old('manager_id'))
-                                    <option value="{{ old('manager_id') }}" selected>{{ collect($managerPool)->firstWhere('id', (int) old('manager_id'))['label'] ?? 'Quản lý đã chọn' }}</option>
+                                    data-searchable data-search-placeholder="Tìm quản lý…">
+                                <option value="">— Không chọn —</option>
+                                @foreach ($managerPool as $manager)
+                                    <option value="{{ $manager['id'] }}" @selected((string) old('manager_id') === (string) $manager['id'])>{{ $manager['label'] }}</option>
+                                @endforeach
+                                @if (old('manager_id') && ! collect($managerPool)->contains('id', (int) old('manager_id')))
+                                    <option value="{{ old('manager_id') }}" selected>Quản lý đã chọn</option>
                                 @endif
                             </select>
-                            <span class="text-xs muted">Chỉ chọn được nhân sự cùng phòng ban.</span>
+                            <span class="text-xs muted">Có thể chọn bất kỳ nhân sự đang hoạt động.</span>
                             @error('manager_id')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                         <div class="field">

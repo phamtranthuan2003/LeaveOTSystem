@@ -168,7 +168,7 @@ class UserController extends Controller
 
         $data['employee_code'] = ($data['employee_code'] ?? null) ?: $this->nextEmployeeCode();
 
-        if ($error = $this->managerDepartmentError($data['manager_id'] ?? null, $data['department_id'] ?? null)) {
+        if ($error = $this->managerActiveError($data['manager_id'] ?? null)) {
             return back()->withInput()->withErrors(['manager_id' => $error]);
         }
 
@@ -546,11 +546,8 @@ class UserController extends Controller
             }
         }
 
-        $managerOrDepartmentChanged = (int) ($data['manager_id'] ?? 0) !== (int) $user->manager_id
-            || (int) ($data['department_id'] ?? 0) !== (int) $user->department_id;
-
-        if ($managerOrDepartmentChanged
-            && ($error = $this->managerDepartmentError($data['manager_id'] ?? null, $data['department_id'] ?? null))) {
+        if ((int) ($data['manager_id'] ?? 0) !== (int) $user->manager_id
+            && ($error = $this->managerActiveError($data['manager_id'] ?? null))) {
             return back()->withInput()->withErrors(['manager_id' => $error]);
         }
 
@@ -854,24 +851,16 @@ class UserController extends Controller
         ])->values()->all();
     }
 
-    protected function managerDepartmentError($managerId, $departmentId): ?string
+    protected function managerActiveError($managerId): ?string
     {
         if (empty($managerId)) {
             return null;
-        }
-
-        if (empty($departmentId)) {
-            return 'Vui lòng chọn phòng ban trước khi chọn quản lý trực tiếp.';
         }
 
         $manager = User::find($managerId);
 
         if (! $manager || $manager->status !== 'active') {
             return 'Quản lý trực tiếp phải là nhân sự đang hoạt động.';
-        }
-
-        if ((int) $manager->department_id !== (int) $departmentId) {
-            return 'Quản lý trực tiếp phải là người cùng phòng ban.';
         }
 
         return null;

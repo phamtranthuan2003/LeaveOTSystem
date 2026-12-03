@@ -41,17 +41,19 @@ class UserManagerDepartmentTest extends TestCase
         $this->techManager = $this->makeUser('Manager B', 'manager.b@test.vn', $this->tech->id);
     }
 
-    public function test_create_page_exposes_manager_pool_for_all_active_staff(): void
+    public function test_create_page_lists_all_active_staff_as_manager_options(): void
     {
         $this->actingAs($this->admin)
             ->get(route('admin.users.create'))
             ->assertOk()
-            ->assertSee('data-manager-pool', false)
-            ->assertSee('data-manager-scope="department_id"', false)
-            ->assertSee('Manager A');
+            ->assertSee('Tìm quản lý…')
+            ->assertSee('Manager A')
+            ->assertSee('Manager B')
+            ->assertDontSee('cùng phòng ban')
+            ->assertDontSee('data-manager-scope', false);
     }
 
-    public function test_store_rejects_manager_from_another_department(): void
+    public function test_store_accepts_manager_from_another_department(): void
     {
         $this->actingAs($this->admin)
             ->post(route('admin.users.store'), $this->payload([
@@ -59,12 +61,16 @@ class UserManagerDepartmentTest extends TestCase
                 'department_id' => $this->sales->id,
                 'manager_id' => $this->techManager->id,
             ]))
-            ->assertSessionHasErrors('manager_id');
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('success');
 
-        $this->assertDatabaseMissing('users', ['email' => 'cross.dept@test.vn']);
+        $this->assertSame(
+            $this->techManager->id,
+            User::where('email', 'cross.dept@test.vn')->firstOrFail()->manager_id
+        );
     }
 
-    public function test_store_requires_department_when_manager_is_selected(): void
+    public function test_store_accepts_manager_without_department(): void
     {
         $this->actingAs($this->admin)
             ->post(route('admin.users.store'), $this->payload([
@@ -72,9 +78,28 @@ class UserManagerDepartmentTest extends TestCase
                 'department_id' => null,
                 'manager_id' => $this->salesManager->id,
             ]))
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(
+            $this->salesManager->id,
+            User::where('email', 'no.dept@test.vn')->firstOrFail()->manager_id
+        );
+    }
+
+    public function test_store_rejects_inactive_manager(): void
+    {
+        $this->techManager->update(['status' => 'inactive']);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.store'), $this->payload([
+                'email' => 'inactive.manager@test.vn',
+                'department_id' => $this->sales->id,
+                'manager_id' => $this->techManager->id,
+            ]))
             ->assertSessionHasErrors('manager_id');
 
-        $this->assertDatabaseMissing('users', ['email' => 'no.dept@test.vn']);
+        $this->assertDatabaseMissing('users', ['email' => 'inactive.manager@test.vn']);
     }
 
     public function test_store_accepts_same_department_manager_and_manager_can_serve_many_people(): void
@@ -108,7 +133,7 @@ class UserManagerDepartmentTest extends TestCase
         );
     }
 
-    public function test_update_rejects_switching_department_while_keeping_the_old_manager(): void
+    public function test_update_allows_cross_department_manager(): void
     {
         $staff = $this->makeUser('Staff One', 'staff.one@test.vn', $this->sales->id, $this->salesManager->id);
 
@@ -118,9 +143,10 @@ class UserManagerDepartmentTest extends TestCase
                 'department_id' => $this->tech->id,
                 'manager_id' => $this->salesManager->id,
             ], $staff))
-            ->assertSessionHasErrors('manager_id');
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('success');
 
-        $this->assertSame($this->sales->id, $staff->fresh()->department_id);
+        $this->assertSame($this->tech->id, $staff->fresh()->department_id);
         $this->assertSame($this->salesManager->id, $staff->fresh()->manager_id);
     }
 
@@ -159,6 +185,22 @@ class UserManagerDepartmentTest extends TestCase
         $this->assertSame($this->techManager->id, $staff->fresh()->manager_id);
     }
 
+    public function test_update_rejects_manager_that_would_create_a_cycle(): void
+    {
+        $staff = $this->makeUser('Staff One', 'staff.one@test.vn', $this->sales->id, $this->salesManager->id);
+        $subordinate = $this->makeUser('Subordinate', 'sub@test.vn', $this->sales->id, $staff->id);
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.users.update', $staff), $this->payload([
+                'email' => 'staff.one@test.vn',
+                'department_id' => $this->sales->id,
+                'manager_id' => $subordinate->id,
+            ], $staff))
+            ->assertSessionHasErrors('manager_id');
+
+        $this->assertSame($this->salesManager->id, $staff->fresh()->manager_id);
+    }
+
     public function test_edit_page_renders_the_current_manager_as_selected(): void
     {
         $staff = $this->makeUser('Staff One', 'staff.one@test.vn', $this->sales->id, $this->salesManager->id);
@@ -166,7 +208,8 @@ class UserManagerDepartmentTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('admin.users.edit', $staff))
             ->assertOk()
-            ->assertSee('data-manager-pool', false)
+            ->assertSee('Manager A')
+            ->assertSee('Manager B')
             ->assertSee('value="'.$this->salesManager->id.'" selected', false);
     }
 
