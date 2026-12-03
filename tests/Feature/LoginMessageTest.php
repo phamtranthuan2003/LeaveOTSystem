@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,6 +56,31 @@ class LoginMessageTest extends TestCase
         ])->assertRedirect(route(home_route_name($user)));
 
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_page_shows_live_organisation_stats(): void
+    {
+        $root = Department::create(['code' => 'EVL', 'name' => 'Tập đoàn Everland', 'level' => 1]);
+        Department::create(['code' => 'BAN-A', 'name' => 'Ban Nhân sự', 'parent_id' => $root->id, 'level' => 2, 'active' => true]);
+        Department::create(['code' => 'PH-OLD', 'name' => 'Phòng cũ', 'parent_id' => $root->id, 'level' => 2, 'active' => false]);
+
+        $adminRole = Role::create(['slug' => 'admin', 'name' => 'Quản trị hệ thống']);
+        Role::create(['slug' => 'employee', 'name' => 'Nhân viên']);
+
+        User::create(['name' => 'Nhân sự 1', 'email' => 'a@everland.vn', 'password' => 'matkhau123', 'role_id' => $adminRole->id, 'status' => 'active']);
+        User::create(['name' => 'Nhân sự 2', 'email' => 'b@everland.vn', 'password' => 'matkhau123', 'role_id' => $adminRole->id, 'status' => 'inactive']);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertViewHas('stats', fn (array $stats) => $stats === [
+                'departments' => 1,
+                'roles'       => 2,
+                'levels'      => 2,
+                'staff'       => 1,
+            ])
+            ->assertSee('Phòng ban &amp; khối', false)
+            ->assertSee('Cấp quản lý')
+            ->assertSee('Nhân sự đang làm việc');
     }
 
     private function makeUser(string $email, string $status): User

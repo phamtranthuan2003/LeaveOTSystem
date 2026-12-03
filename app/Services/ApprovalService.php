@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Mail;
 class ApprovalService
 {
     /**
-     * Xây chuỗi duyệt thác nước: đi ngược cây quản lý từ trưởng nhóm,
-     * trưởng phòng/khối đến Ban Giám đốc; cả đơn nghỉ phép và OT đều có bước HR chốt cuối.
+     * Xây chuỗi duyệt thác nước: đi ngược cây quản lý từ cấp thấp lên tới
+     * trưởng ban/phó ban rồi chuyển HR chốt cuối. Ban lãnh đạo chỉ nhận đơn
+     * của người được gán quản lý trực tiếp, không duyệt thay các cấp bên dưới.
      */
     public function buildChain(User $requester, string $type): array
     {
@@ -29,11 +30,21 @@ class ApprovalService
         $seen = [$requester->id => true];
         $current = $requester;
         $guard = 0;
+        $isDirectManager = true;
         $reserveHr = in_array($type, ['leave', 'overtime'], true) && ! $requester->isRole('hr');
 
         while ($current->manager && $guard < 10) {
             $manager = $current->manager;
             if (! $manager) {
+                break;
+            }
+
+            if ($manager->isRole('director')) {
+                if ($isDirectManager && $manager->status === 'active' && ! isset($seen[$manager->id])) {
+                    $chain[] = $manager;
+                    $seen[$manager->id] = true;
+                }
+
                 break;
             }
 
@@ -44,11 +55,12 @@ class ApprovalService
                 $seen[$manager->id] = true;
             }
 
-            if ($manager->isRole('director')) {
+            if ($manager->isRole('manager')) {
                 break;
             }
 
             $current = $manager;
+            $isDirectManager = false;
             $guard++;
         }
 

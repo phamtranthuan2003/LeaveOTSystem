@@ -4,14 +4,14 @@
 @section('subtitle', 'Tạo đơn vị tổ chức mới trong cây phòng ban')
 
 @section('actions')
-    <a href="{{ route('admin.departments.index') }}" class="btn btn-outline btn-sm" data-back>
+    <a href="{{ route('admin.departments.index', current_filters(['q', 'status'])) }}" class="btn btn-outline btn-sm" data-back>
         <svg class="icon"><use href="#i-arrow-left"></use></svg>
         Quay lại
     </a>
 @endsection
 
 @section('content')
-    <form method="POST" action="{{ route('admin.departments.store') }}">
+    <form method="POST" action="{{ route('admin.departments.store', current_filters(['q', 'status'])) }}">
         @csrf
         <div class="grid grid-1-2">
             <div class="card">
@@ -95,7 +95,7 @@
                     </div>
 
                     <div class="form-actions">
-                        <a href="{{ route('admin.departments.index') }}" class="btn btn-outline" data-back>Huỷ</a>
+                        <a href="{{ route('admin.departments.index', current_filters(['q', 'status'])) }}" class="btn btn-outline" data-back>Huỷ</a>
                         <button type="submit" class="btn btn-primary">
                             <svg class="icon"><use href="#i-check"></use></svg>
                             Tạo phòng ban

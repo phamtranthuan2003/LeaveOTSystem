@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Reader\Csv as CsvReader;
 use PhpOffice\PhpSpreadsheet\Reader\Xls as XlsReader;
@@ -177,7 +178,7 @@ class UserController extends Controller
 
         AuditLogger::log('user.create', 'users', "Tạo tài khoản {$user->name} ({$user->employee_code})", $user);
 
-        return redirect()->route('admin.users.index')->with('success', "Đã tạo tài khoản cho {$user->name}.");
+        return redirect()->route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status']))->with('success', "Đã tạo tài khoản cho {$user->name}.");
     }
 
     public function import(Request $request, BalanceService $balances): RedirectResponse
@@ -492,6 +493,447 @@ class UserController extends Controller
         }
     }
 
+    public function importManagersTemplate(): StreamedResponse
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getProperties()
+            ->setCreator('Everland Leave & OT')
+            ->setTitle('Mẫu import quản lý trực tiếp');
+
+        $users = User::with('manager')->orderBy('name')->get();
+        $allLabels = $users->map(fn (User $user) => $this->staffLabel($user))->values();
+        $activeLabels = $users->where('status', 'active')
+            ->map(fn (User $user) => $this->staffLabel($user))->values();
+
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Quản lý trực tiếp');
+        $sheet->fromArray(['Nhân sự', 'Quản lý trực tiếp'], null, 'A1');
+
+        foreach ($users->values() as $index => $user) {
+            $row = $index + 2;
+            $sheet->setCellValueExplicit('A'.$row, $this->staffLabel($user), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B'.$row, $user->manager ? $this->staffLabel($user->manager) : '', DataType::TYPE_STRING);
+        }
+
+        $sheet->getStyle('A1:B1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
+        $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0A2759');
+        $sheet->getColumnDimension('A')->setWidth(42);
+        $sheet->getColumnDimension('B')->setWidth(42);
+        $sheet->freezePane('A2');
+
+        $lists = $spreadsheet->createSheet();
+        $lists->setTitle('Danh mục');
+        $lists->fromArray(['Tất cả nhân sự', 'Đang hoạt động'], null, 'A1');
+
+        foreach ($allLabels as $index => $label) {
+            $lists->setCellValueExplicit('A'.($index + 2), $label, DataType::TYPE_STRING);
+        }
+
+        foreach ($activeLabels as $index => $label) {
+            $lists->setCellValueExplicit('B'.($index + 2), $label, DataType::TYPE_STRING);
+        }
+
+        $lists->getColumnDimension('A')->setWidth(42);
+        $lists->getColumnDimension('B')->setWidth(42);
+        $lists->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
+
+        $this->attachListValidation($sheet, 'A', $allLabels->count(), 'A', true, 'Nhân sự');
+        $this->attachListValidation($sheet, 'B', $activeLabels->count(), 'B', true, 'Quản lý trực tiếp');
+
+        $guide = $spreadsheet->createSheet();
+        $guide->setTitle('Hướng dẫn');
+
+        $lines = [
+            'MẪU IMPORT QUẢN LÝ TRỰC TIẾP – EVERLAND LEAVE & OT',
+            '1. Tệp chỉ có 2 cột: Nhân sự và Quản lý trực tiếp. Mỗi nhân sự một dòng, đã được điền sẵn toàn bộ nhân sự trong hệ thống.',
+            '2. Cột Nhân sự và Quản lý trực tiếp chỉ được CHỌN từ danh sách trong ô, không gõ tay.',
+            '3. Cột Quản lý trực tiếp đã điền sẵn quản lý hiện tại (nếu có). Giữ nguyên dòng nào không muốn thay đổi.',
+            '4. Để bỏ quản lý trực tiếp của một nhân sự, xoá trắng ô Quản lý trực tiếp của dòng đó.',
+            '5. Quản lý trực tiếp phải là nhân sự đang hoạt động, không thể là chính mình hoặc cấp dưới của mình.',
+            '6. Dòng không thay đổi sẽ được bỏ qua. Dòng lỗi sẽ được liệt kê để bạn sửa và import lại.',
+            '7. Hỗ trợ tệp .xlsx, .xls và .csv (UTF-8).',
+            '',
+            'Tổng số nhân sự: '.$allLabels->count().' (đang hoạt động: '.$activeLabels->count().')',
+        ];
+
+        foreach ($lines as $index => $line) {
+            $guide->setCellValue('A'.($index + 1), $line);
+        }
+
+        $guide->getColumnDimension('A')->setWidth(120);
+        $guide->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+        $guide->getStyle('A1:A'.count($lines))->getAlignment()->setWrapText(true);
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, 'mau-import-quan-ly-truc-tiep.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public function importManagers(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
+        ], [
+            'file.required' => 'Vui lòng chọn tệp quản lý trực tiếp.',
+            'file.mimes' => 'Tệp phải ở định dạng Excel (.xlsx, .xls) hoặc CSV.',
+            'file.max' => 'Tệp tối đa 10MB.',
+        ]);
+
+        $upload = $request->file('file');
+
+        try {
+            $reader = match (strtolower($upload->getClientOriginalExtension())) {
+                'xlsx' => new XlsxReader,
+                'xls' => new XlsReader,
+                default => new CsvReader,
+            };
+            $reader->setReadDataOnly(false);
+            $rows = $reader->load($upload->getRealPath())->getActiveSheet()->toArray(null, true, true, false);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Không đọc được tệp. Vui lòng tải lại file mẫu (.xlsx) hoặc dùng CSV UTF-8.');
+        }
+
+        $headerIndex = null;
+
+        foreach ($rows as $index => $row) {
+            if (! $this->isEmptyImportRow($row)) {
+                $headerIndex = $index;
+                break;
+            }
+        }
+
+        if ($headerIndex === null) {
+            return back()->with('error', 'Tệp không có dữ liệu.');
+        }
+
+        $columns = $this->managerImportColumns($rows[$headerIndex]);
+
+        if (! isset($columns['staff'], $columns['manager'])) {
+            return back()->with('error', 'Tệp thiếu cột Nhân sự hoặc Quản lý trực tiếp. Hãy dùng file mẫu mới nhất.');
+        }
+
+        $users = User::with('manager')->orderBy('name')->get();
+        $byLabel = [];
+        $byCode = [];
+        $byEmail = [];
+        $byName = [];
+
+        foreach ($users as $user) {
+            $byLabel[$this->normalizeText($this->staffLabel($user))] = $user;
+
+            if ($user->employee_code) {
+                $byCode[$this->normalizeText($user->employee_code)] = $user;
+            }
+
+            $byEmail[$this->normalizeText($user->email)] = $user;
+            $byName[$this->normalizeText($user->name)][] = $user;
+        }
+
+        $findUser = function (?string $value) use ($byLabel, $byCode, $byEmail, $byName): ?User {
+            $key = $this->normalizeText($value);
+
+            if ($key === '') {
+                return null;
+            }
+
+            if (isset($byLabel[$key])) {
+                return $byLabel[$key];
+            }
+
+            if (isset($byCode[$key])) {
+                return $byCode[$key];
+            }
+
+            if (isset($byEmail[$key])) {
+                return $byEmail[$key];
+            }
+
+            $candidates = $byName[$key] ?? [];
+
+            return count($candidates) === 1 ? $candidates[0] : null;
+        };
+
+        $errors = [];
+        $updated = 0;
+        $unchanged = 0;
+        $seen = [];
+
+        foreach ($rows as $index => $row) {
+            if ($index <= $headerIndex || $this->isEmptyImportRow($row)) {
+                continue;
+            }
+
+            $line = $index + 1;
+            $staffValue = $this->importString($row[$columns['staff']] ?? null);
+            $managerValue = $this->importString($row[$columns['manager']] ?? null);
+
+            if ($staffValue === null) {
+                $errors[] = "Dòng {$line}: thiếu nhân sự.";
+
+                continue;
+            }
+
+            $staff = $findUser($staffValue);
+
+            if (! $staff) {
+                $errors[] = "Dòng {$line}: không tìm thấy nhân sự \"{$staffValue}\".";
+
+                continue;
+            }
+
+            if (isset($seen[$staff->id])) {
+                $errors[] = "Dòng {$line}: nhân sự {$staff->name} xuất hiện nhiều lần trong tệp.";
+
+                continue;
+            }
+
+            $seen[$staff->id] = true;
+
+            $manager = $managerValue === null ? null : $findUser($managerValue);
+
+            if ($managerValue !== null && ! $manager) {
+                $errors[] = "Dòng {$line}: không tìm thấy quản lý \"{$managerValue}\".";
+
+                continue;
+            }
+
+            if ((int) $staff->manager_id === (int) ($manager?->id ?? 0)) {
+                $unchanged++;
+
+                continue;
+            }
+
+            if ($manager) {
+                if ($manager->id === $staff->id) {
+                    $errors[] = "Dòng {$line}: {$staff->name} không thể là quản lý của chính mình.";
+
+                    continue;
+                }
+
+                if (in_array($manager->id, $staff->teamIds(), true)) {
+                    $errors[] = "Dòng {$line}: {$manager->name} là cấp dưới của {$staff->name}, không thể chọn làm quản lý.";
+
+                    continue;
+                }
+
+                if ($manager->status !== 'active') {
+                    $errors[] = "Dòng {$line}: {$manager->name} không còn hoạt động.";
+
+                    continue;
+                }
+            }
+
+            $staff->update(['manager_id' => $manager?->id]);
+            $updated++;
+        }
+
+        AuditLogger::log('user.import_managers', 'users', "Import quản lý trực tiếp: {$updated} cập nhật, {$unchanged} không đổi, từ tệp {$upload->getClientOriginalName()}");
+
+        if (! $updated && ! $unchanged && ! $errors) {
+            return redirect()->route('admin.users.index')->with('error', 'Tệp không có dòng dữ liệu nào để import.');
+        }
+
+        if ($errors) {
+            $details = array_slice($errors, 0, 100);
+
+            if (count($errors) > 100) {
+                $details[] = '... và '.(count($errors) - 100).' lỗi khác.';
+            }
+
+            return redirect()->route('admin.users.index')
+                ->with($updated ? 'success' : 'error', $updated
+                    ? "Đã cập nhật quản lý trực tiếp cho {$updated} nhân sự. ".count($errors).' dòng bị bỏ qua, xem chi tiết bên dưới.'
+                    : 'Không cập nhật được quản lý trực tiếp. '.count($errors).' dòng lỗi, xem chi tiết bên dưới.')
+                ->with('manager_import_errors', $details);
+        }
+
+        $suffix = $unchanged ? " {$unchanged} dòng không thay đổi." : '';
+
+        return redirect()->route('admin.users.index')->with('success', "Đã cập nhật quản lý trực tiếp cho {$updated} nhân sự.".$suffix);
+    }
+
+    protected function managerImportColumns(array $headers): array
+    {
+        $staffAliases = ['nhan su', 'nhan vien', 'ho va ten', 'ho ten', 'ten', 'nguoi duoc quan ly', 'staff', 'name'];
+        $managerAliases = ['quan ly truc tiep', 'quan li truc tiep', 'quan ly cap tren', 'quan li cap tren', 'quan ly', 'quan li', 'manager', 'nguoi quan ly'];
+
+        $lookup = [];
+
+        foreach ($headers as $index => $header) {
+            $key = $this->normalizeText(is_scalar($header) ? (string) $header : null);
+
+            if ($key !== '') {
+                $lookup[$key] = $index;
+            }
+        }
+
+        $columns = [];
+
+        foreach ($staffAliases as $alias) {
+            if (array_key_exists($alias, $lookup)) {
+                $columns['staff'] = $lookup[$alias];
+                break;
+            }
+        }
+
+        foreach ($managerAliases as $alias) {
+            if (array_key_exists($alias, $lookup)) {
+                $columns['manager'] = $lookup[$alias];
+                break;
+            }
+        }
+
+        return $columns;
+    }
+
+    protected function staffLabel(User $user): string
+    {
+        $identifier = $user->employee_code ?: $user->email;
+
+        return $identifier ? $user->name.' ('.$identifier.')' : $user->name;
+    }
+
+    public function managers(Request $request): View
+    {
+        $users = $this->managerAssignableUsers($request->user())
+            ->with('manager')
+            ->orderBy('name')
+            ->get();
+
+        $managerOptions = User::active()
+            ->orderBy('name')
+            ->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'label' => $user->name.($user->position ? ' · '.$user->position : ''),
+            ])->values()->all();
+
+        return view('admin.users.managers', compact('users', 'managerOptions'));
+    }
+
+    public function updateManagers(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'managers' => ['sometimes', 'array'],
+        ]);
+
+        $submitted = $request->input('managers', []);
+        $allowed = $this->managerAssignableUsers($request->user())->pluck('id')->flip()->all();
+        $users = User::all()->keyBy('id');
+
+        $proposed = [];
+        $errors = [];
+        $invalid = [];
+
+        foreach ($submitted as $id => $managerId) {
+            $id = (int) $id;
+            $user = $users->get($id);
+
+            if (! $user || ! isset($allowed[$id])) {
+                continue;
+            }
+
+            $managerId = $managerId === '' || $managerId === null ? null : (int) $managerId;
+
+            if ($managerId !== null && ! $users->has($managerId)) {
+                $errors[] = "{$user->name}: quản lý được chọn không tồn tại.";
+                $invalid[$id] = true;
+
+                continue;
+            }
+
+            $proposed[$id] = $managerId;
+        }
+
+        $changed = [];
+
+        foreach ($proposed as $id => $managerId) {
+            $user = $users->get($id);
+
+            if ((int) $user->manager_id === (int) ($managerId ?? 0)) {
+                continue;
+            }
+
+            $changed[$id] = $managerId;
+
+            if ($managerId === null || isset($invalid[$id])) {
+                continue;
+            }
+
+            $manager = $users->get($managerId);
+
+            if ($managerId === $id) {
+                $errors[] = "{$user->name}: không thể là quản lý của chính mình.";
+                $invalid[$id] = true;
+
+                continue;
+            }
+
+            if ($manager->status !== 'active') {
+                $errors[] = "{$user->name}: quản lý {$manager->name} không còn hoạt động.";
+                $invalid[$id] = true;
+            }
+        }
+
+        $managerOf = function (int $id) use ($proposed, $users): ?int {
+            if (array_key_exists($id, $proposed)) {
+                return $proposed[$id];
+            }
+
+            $managerId = $users->get($id)?->manager_id;
+
+            return $managerId ? (int) $managerId : null;
+        };
+
+        foreach ($changed as $id => $managerId) {
+            if ($managerId === null || isset($invalid[$id])) {
+                continue;
+            }
+
+            $seen = [];
+            $cursor = $managerId;
+
+            while ($cursor !== null && ! isset($seen[$cursor])) {
+                if ($cursor === $id) {
+                    $errors[] = "{$users->get($id)->name}: chuỗi quản lý tạo vòng lặp, hãy chọn người khác.";
+                    $invalid[$id] = true;
+                    break;
+                }
+
+                $seen[$cursor] = true;
+                $cursor = $managerOf($cursor);
+            }
+        }
+
+        if ($errors) {
+            return back()->withInput()->withErrors(['managers' => $errors]);
+        }
+
+        foreach ($changed as $id => $managerId) {
+            User::whereKey($id)->update(['manager_id' => $managerId]);
+        }
+
+        if (! $changed) {
+            return redirect()->route('admin.users.managers')->with('success', 'Không có thay đổi nào.');
+        }
+
+        AuditLogger::log('user.managers_bulk', 'users', 'Gán quản lý trực tiếp cho '.count($changed).' nhân sự');
+
+        return redirect()->route('admin.users.managers')
+            ->with('success', 'Đã cập nhật quản lý trực tiếp cho '.count($changed).' nhân sự.');
+    }
+
+    protected function managerAssignableUsers(User $actor): Builder
+    {
+        return $this->staffScope($actor)->where('is_protected', false);
+    }
+
     public function edit(Request $request, User $user): View|RedirectResponse
     {
         $actor = $request->user();
@@ -559,7 +1001,7 @@ class UserController extends Controller
 
         AuditLogger::log('user.update', 'users', "Cập nhật tài khoản {$user->name}", $user);
 
-        return redirect()->route('admin.users.index')->with('success', "Đã cập nhật tài khoản {$user->name}.");
+        return redirect()->route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status']))->with('success', "Đã cập nhật tài khoản {$user->name}.");
     }
 
     public function toggleStatus(Request $request, User $user): RedirectResponse

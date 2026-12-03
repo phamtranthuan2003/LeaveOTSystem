@@ -10,12 +10,22 @@
             Xuất CSV
         </a>
     @endcan
+    @can('user.update')
+        <a href="{{ route('admin.users.managers') }}" class="btn btn-primary btn-sm">
+            <svg class="icon"><use href="#i-search"></use></svg>
+            Gán quản lý trực tiếp
+        </a>
+        <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-manager-import">
+            <svg class="icon"><use href="#i-users"></use></svg>
+            Import quản lý trực tiếp
+        </button>
+    @endcan
     @can('user.create')
         <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-import">
             <svg class="icon"><use href="#i-file"></use></svg>
             Import nhân sự
         </button>
-        <a href="{{ route('admin.users.create') }}" class="btn btn-primary btn-sm">
+        <a href="{{ route('admin.users.create', current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-primary btn-sm">
             <svg class="icon"><use href="#i-plus"></use></svg>
             Thêm nhân sự
         </a>
@@ -25,6 +35,9 @@
 @section('content')
     @if (session('import_errors'))
         <div data-auto-modal="user-import" hidden></div>
+    @endif
+    @if (session('manager_import_errors'))
+        <div data-auto-modal="user-manager-import" hidden></div>
     @endif
 
     @php
@@ -160,7 +173,7 @@
                                         @if ($employee->is_protected)
                                             @if ($employee->id === $actor->id)
                                                 @can('user.update')
-                                                    <a href="{{ route('admin.users.edit', $employee) }}" class="btn btn-outline btn-sm">Sửa</a>
+                                                    <a href="{{ route('admin.users.edit', ['user' => $employee->id] + current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm">Sửa</a>
                                                 @endcan
                                                 <span class="badge badge-warning no-dot" title="Tài khoản hệ thống được bảo vệ: chỉ chính bạn có thể tự chỉnh sửa, không thể khoá hoặc xoá.">Được bảo vệ</span>
                                             @else
@@ -168,7 +181,7 @@
                                             @endif
                                         @else
                                             @can('user.update')
-                                                <a href="{{ route('admin.users.edit', $employee) }}" class="btn btn-outline btn-sm">Sửa</a>
+                                                <a href="{{ route('admin.users.edit', ['user' => $employee->id] + current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm">Sửa</a>
                                             @endcan
                                             @can('user.toggle')
                                                 <form method="POST" action="{{ route('admin.users.toggle', $employee) }}"
@@ -214,6 +227,61 @@
             {{ $users->links() }}
         @endif
     </div>
+
+    @can('user.update')
+    <div class="modal" id="user-manager-import">
+        <div class="modal-card">
+            <form method="POST" action="{{ route('admin.users.import-managers') }}" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-head">
+                    <div>
+                        <h3>Import quản lý trực tiếp từ Excel</h3>
+                        <p>Tệp chỉ gồm 2 cột: Nhân sự và Quản lý trực tiếp</p>
+                    </div>
+                    <button type="button" class="modal-close" data-modal-close>
+                        <svg class="icon"><use href="#i-x"></use></svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    @if (session('manager_import_errors'))
+                        <div class="alert alert-error" style="margin-bottom: 14px">
+                            <svg class="icon"><use href="#i-alert"></use></svg>
+                            <div>
+                                <strong>Các dòng chưa import được:</strong>
+                                <ul style="margin: 6px 0 0 18px; max-height: 180px; overflow-y: auto">
+                                    @foreach (session('manager_import_errors') as $managerImportError)
+                                        <li>{{ $managerImportError }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="field">
+                        <label for="manager-import-file">Tệp quản lý trực tiếp <span class="req">*</span></label>
+                        <input id="manager-import-file" name="file" type="file" class="input" accept=".xlsx,.xls,.csv" required>
+                        @error('file')<span class="error-text">{{ $message }}</span>@enderror
+                    </div>
+
+                    <div class="note-box mt-12">
+                        <a href="{{ route('admin.users.import-managers.template') }}" class="strong">
+                            <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+                            Tải file mẫu Excel
+                        </a>
+                        <p class="mt-8">File mẫu <b>tự động điền toàn bộ nhân sự</b> và quản lý trực tiếp hiện tại. Cột <b>Quản lý trực tiếp</b> chỉ được <b>chọn</b> từ danh sách (không gõ tay); xoá trắng ô để bỏ quản lý. Dòng không thay đổi sẽ được bỏ qua.</p>
+                    </div>
+                </div>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-outline" data-modal-close>Đóng</button>
+                    <button type="submit" class="btn btn-primary">
+                        <svg class="icon"><use href="#i-check"></use></svg>
+                        Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endcan
 
     @can('user.create')
     <div class="modal" id="user-import">

@@ -41,12 +41,14 @@
             </div>
         </div>
 
-        <div class="login-stats">
-            <div class="login-stat"><strong>13</strong><span>Phòng ban &amp; khối</span></div>
-            <div class="login-stat"><strong>6</strong><span>Vai trò phân quyền</span></div>
-            <div class="login-stat"><strong>4</strong><span>Cấp phê duyệt</span></div>
-            <div class="login-stat"><strong>100%</strong><span>Số hoá quy trình</span></div>
-        </div>
+        @if ($stats)
+            <div class="login-stats">
+                <div class="login-stat"><strong>{{ $stats['departments'] }}</strong><span>Phòng ban &amp; khối</span></div>
+                <div class="login-stat"><strong>{{ $stats['roles'] }}</strong><span>Vai trò phân quyền</span></div>
+                <div class="login-stat"><strong>{{ $stats['levels'] }}</strong><span>Cấp quản lý</span></div>
+                <div class="login-stat"><strong>{{ number_format($stats['staff'], 0, ',', '.') }}</strong><span>Nhân sự đang làm việc</span></div>
+            </div>
+        @endif
     </section>
 
     <section class="login-form-side">

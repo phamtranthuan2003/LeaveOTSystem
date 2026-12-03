@@ -4,7 +4,7 @@
 @section('subtitle', 'Cập nhật thông tin nhân sự, vai trò và cấp bậc quản lý')
 
 @section('actions')
-    <a href="{{ route('admin.users.index') }}" class="btn btn-outline btn-sm" data-back>
+    <a href="{{ route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm" data-back>
         <svg class="icon"><use href="#i-arrow-left"></use></svg>
         Danh sách nhân sự
     </a>
@@ -74,7 +74,7 @@
                     <div class="card-title"><svg class="icon"><use href="#i-edit"></use></svg> Thông tin tài khoản</div>
                 </div>
                 <div class="card-body">
-                    <form method="POST" action="{{ route('admin.users.update', $user) }}">
+                    <form method="POST" action="{{ route('admin.users.update', ['user' => $user->id] + current_filters(['q', 'department_id', 'role_id', 'status'])) }}">
                         @csrf
                         @method('PUT')
                         <div class="form-grid">
@@ -178,7 +178,7 @@
                         </div>
 
                         <div class="form-actions">
-                            <a href="{{ route('admin.users.index') }}" class="btn btn-outline" data-back>Huỷ</a>
+                            <a href="{{ route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline" data-back>Huỷ</a>
                             <button type="submit" class="btn btn-primary">
                                 <svg class="icon"><use href="#i-check"></use></svg>
                                 Lưu thay đổi

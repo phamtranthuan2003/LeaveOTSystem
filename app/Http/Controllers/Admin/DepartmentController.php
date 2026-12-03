@@ -183,7 +183,7 @@ class DepartmentController extends Controller
 
         AuditLogger::log('department.create', 'departments', "Tạo phòng ban {$department->name}", $department);
 
-        return redirect()->route('admin.departments.index')->with('success', "Đã tạo {$department->name}.");
+        return redirect()->route('admin.departments.index', current_filters(['q', 'status']))->with('success', "Đã tạo {$department->name}.");
     }
 
     public function edit(Department $department): View
@@ -218,7 +218,7 @@ class DepartmentController extends Controller
 
         AuditLogger::log('department.update', 'departments', "Cập nhật phòng ban {$department->name}", $department);
 
-        return redirect()->route('admin.departments.index')->with('success', "Đã cập nhật {$department->name}.");
+        return redirect()->route('admin.departments.index', current_filters(['q', 'status']))->with('success', "Đã cập nhật {$department->name}.");
     }
 
     public function toggle(Department $department): RedirectResponse

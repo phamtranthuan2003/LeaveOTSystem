@@ -4,14 +4,14 @@
 @section('subtitle', 'Tạo tài khoản mới và thiết lập cấp bậc quản lý trong chuỗi duyệt')
 
 @section('actions')
-    <a href="{{ route('admin.users.index') }}" class="btn btn-outline btn-sm" data-back>
+    <a href="{{ route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm" data-back>
         <svg class="icon"><use href="#i-arrow-left"></use></svg>
         Quay lại danh sách
     </a>
 @endsection
 
 @section('content')
-    <form method="POST" action="{{ route('admin.users.store') }}">
+    <form method="POST" action="{{ route('admin.users.store', current_filters(['q', 'department_id', 'role_id', 'status'])) }}">
         @csrf
         <div class="grid grid-1-2">
             <div class="card">
@@ -134,7 +134,7 @@
                     </div>
 
                     <div class="form-actions">
-                        <a href="{{ route('admin.users.index') }}" class="btn btn-outline" data-back>Huỷ</a>
+                        <a href="{{ route('admin.users.index', current_filters(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline" data-back>Huỷ</a>
                         <button type="submit" class="btn btn-primary">
                             <svg class="icon"><use href="#i-check"></use></svg>
                             Tạo tài khoản

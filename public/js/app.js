@@ -36,6 +36,7 @@
         initSorting(root);
         initRangeHints(root);
         initSearchableSelects(root);
+        initManagerRowFilter(root);
         initOrgTree(root);
         initAutoSubmit(root);
         restoreSidebarScroll();
@@ -818,6 +819,38 @@
 
             syncTrigger();
         });
+    }
+
+    /* ---------- Manager row filter ---------- */
+    function initManagerRowFilter(root) {
+        const input = $("#manager-row-search", root);
+        const rows = $$("[data-manager-row]", root);
+        if (!input || !rows.length) return;
+
+        const counter = $("#manager-row-count", root);
+        const normalize = (text) => (text || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .replace(/Đ/g, "D")
+            .toLowerCase();
+        const haystacks = rows.map((row) => normalize(row.getAttribute("data-search")));
+
+        const apply = () => {
+            const keyword = normalize(input.value.trim());
+            let visible = 0;
+
+            rows.forEach((row, index) => {
+                const show = !keyword || haystacks[index].includes(keyword);
+                row.hidden = !show;
+                if (show) visible++;
+            });
+
+            if (counter) counter.textContent = visible + "/" + rows.length + " nhân sự";
+        };
+
+        input.addEventListener("input", apply);
+        apply();
     }
 
     /* ---------- Org tree ---------- */

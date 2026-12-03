@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +21,24 @@ class AuthController extends Controller
             return redirect()->route(home_route_name());
         }
 
-        return view('auth.login', ['locked' => $request->boolean('locked')]);
+        return view('auth.login', [
+            'locked' => $request->boolean('locked'),
+            'stats'  => $this->publicStats(),
+        ]);
+    }
+
+    private function publicStats(): ?array
+    {
+        try {
+            return [
+                'departments' => Department::where('active', true)->where('level', '>=', 2)->count(),
+                'roles'       => Role::count(),
+                'levels'      => (int) Department::where('active', true)->max('level'),
+                'staff'       => User::where('status', 'active')->count(),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function login(Request $request): RedirectResponse

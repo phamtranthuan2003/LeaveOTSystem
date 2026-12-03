@@ -139,6 +139,30 @@ class DepartmentTreeTest extends TestCase
             ->assertSee('Đang thêm đơn vị trực thuộc');
     }
 
+    public function test_filtered_list_keeps_filters_through_edit_and_update(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.departments.index', ['q' => 'Ban', 'status' => 'active']))
+            ->assertOk()
+            ->assertSee(route('admin.departments.create', ['q' => 'Ban', 'status' => 'active']))
+            ->assertSee(route('admin.departments.edit', ['department' => $this->branchA->id, 'q' => 'Ban', 'status' => 'active']));
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.departments.edit', ['department' => $this->branchA->id, 'q' => 'Ban', 'status' => 'active']))
+            ->assertOk()
+            ->assertSee(route('admin.departments.update', ['department' => $this->branchA->id, 'q' => 'Ban', 'status' => 'active']));
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.departments.update', ['department' => $this->branchA->id, 'q' => 'Ban', 'status' => 'active']), [
+                'code' => $this->branchA->code,
+                'name' => $this->branchA->name,
+                'parent_id' => $this->root->id,
+                'sort_order' => 0,
+                'active' => 1,
+            ])
+            ->assertRedirect(route('admin.departments.index', ['q' => 'Ban', 'status' => 'active']));
+    }
+
     public function test_employee_cannot_move_departments(): void
     {
         $this->actingAs($this->employee)

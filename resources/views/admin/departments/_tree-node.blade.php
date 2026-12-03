@@ -68,7 +68,7 @@
 
             <div class="org-actions">
                 @can('department.create')
-                    <a href="{{ route('admin.departments.create', ['parent_id' => $department->id]) }}"
+                    <a href="{{ route('admin.departments.create', ['parent_id' => $department->id] + current_filters(['q', 'status'])) }}"
                        class="btn btn-outline btn-sm btn-icon" title="Thêm đơn vị trực thuộc" aria-label="Thêm đơn vị trực thuộc">
                         <svg class="icon"><use href="#i-plus"></use></svg>
                     </a>
@@ -89,7 +89,7 @@
                             <svg class="icon"><use href="#i-chevron-down"></use></svg>
                         </button>
                     </form>
-                    <a href="{{ route('admin.departments.edit', $department) }}" class="btn btn-outline btn-sm">Sửa</a>
+                    <a href="{{ route('admin.departments.edit', ['department' => $department->id] + current_filters(['q', 'status'])) }}" class="btn btn-outline btn-sm">Sửa</a>
                 @endcan
 
                 @can('department.toggle')

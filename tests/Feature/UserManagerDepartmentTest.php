@@ -213,6 +213,33 @@ class UserManagerDepartmentTest extends TestCase
             ->assertSee('value="'.$this->salesManager->id.'" selected', false);
     }
 
+    public function test_filtered_list_keeps_filters_through_edit_and_update(): void
+    {
+        $staff = $this->makeUser('Staff One', 'staff.one@test.vn', $this->sales->id, $this->salesManager->id);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.index', ['q' => 'Staff', 'status' => 'active']))
+            ->assertOk()
+            ->assertSee(route('admin.users.create', ['q' => 'Staff', 'status' => 'active']))
+            ->assertSee(route('admin.users.edit', ['user' => $staff->id, 'q' => 'Staff', 'status' => 'active']));
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.edit', ['user' => $staff->id, 'q' => 'Staff', 'status' => 'active']))
+            ->assertOk()
+            ->assertSee(route('admin.users.update', ['user' => $staff->id, 'q' => 'Staff', 'status' => 'active']));
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.users.update', ['user' => $staff->id, 'q' => 'Staff', 'status' => 'active']), $this->payload([
+                'name' => 'Staff One Updated',
+                'email' => 'staff.one@test.vn',
+                'department_id' => $this->sales->id,
+                'manager_id' => $this->salesManager->id,
+            ], $staff))
+            ->assertRedirect(route('admin.users.index', ['q' => 'Staff', 'status' => 'active']));
+
+        $this->assertSame('Staff One Updated', $staff->fresh()->name);
+    }
+
     private function payload(array $overrides = [], ?User $target = null): array
     {
         return array_merge([

@@ -19,6 +19,16 @@ if (!function_exists('setting')) {
     }
 }
 
+if (!function_exists('current_filters')) {
+    function current_filters(array $keys): array
+    {
+        return array_filter(
+            array_intersect_key(request()->query(), array_flip($keys)),
+            fn ($value) => $value !== null && $value !== ''
+        );
+    }
+}
+
 if (!function_exists('home_route_name')) {
     function home_route_name(?\App\Models\User $user = null): string
     {

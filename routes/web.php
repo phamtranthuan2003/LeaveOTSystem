@@ -111,6 +111,14 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:user.create')->name('users.import.template');
         Route::post('/users/import', [UserController::class, 'import'])
             ->middleware('can:user.create')->name('users.import');
+        Route::get('/users/import-managers/template', [UserController::class, 'importManagersTemplate'])
+            ->middleware('can:user.update')->name('users.import-managers.template');
+        Route::post('/users/import-managers', [UserController::class, 'importManagers'])
+            ->middleware('can:user.update')->name('users.import-managers');
+        Route::get('/users/managers', [UserController::class, 'managers'])
+            ->middleware('can:user.update')->name('users.managers');
+        Route::post('/users/managers', [UserController::class, 'updateManagers'])
+            ->middleware('can:user.update')->name('users.managers.update');
         Route::get('/users/{user}/edit', [UserController::class, 'edit'])
             ->middleware('can:user.update')->name('users.edit');
         Route::put('/users/{user}', [UserController::class, 'update'])

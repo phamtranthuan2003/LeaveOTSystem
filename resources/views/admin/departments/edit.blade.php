@@ -4,14 +4,14 @@
 @section('subtitle', 'Cập nhật thông tin đơn vị, quản lý và cấp bậc trong cây tổ chức')
 
 @section('actions')
-    <a href="{{ route('admin.departments.index') }}" class="btn btn-outline btn-sm" data-back>
+    <a href="{{ route('admin.departments.index', current_filters(['q', 'status'])) }}" class="btn btn-outline btn-sm" data-back>
         <svg class="icon"><use href="#i-arrow-left"></use></svg>
         Quay lại
     </a>
 @endsection
 
 @section('content')
-    <form method="POST" action="{{ route('admin.departments.update', $department) }}">
+    <form method="POST" action="{{ route('admin.departments.update', ['department' => $department->id] + current_filters(['q', 'status'])) }}">
         @csrf
         @method('PUT')
         <div class="grid grid-1-2">
@@ -94,7 +94,7 @@
                     </div>
 
                     <div class="form-actions">
-                        <a href="{{ route('admin.departments.index') }}" class="btn btn-outline" data-back>Huỷ</a>
+                        <a href="{{ route('admin.departments.index', current_filters(['q', 'status'])) }}" class="btn btn-outline" data-back>Huỷ</a>
                         <button type="submit" class="btn btn-primary">
                             <svg class="icon"><use href="#i-check"></use></svg>
                             Lưu thay đổi

@@ -9,7 +9,7 @@
         Xuất CSV
     </a>
     @can('department.create')
-        <a href="{{ route('admin.departments.create') }}" class="btn btn-primary btn-sm">
+        <a href="{{ route('admin.departments.create', current_filters(['q', 'status'])) }}" class="btn btn-primary btn-sm">
             <svg class="icon"><use href="#i-plus"></use></svg>
             Thêm đơn vị
         </a>

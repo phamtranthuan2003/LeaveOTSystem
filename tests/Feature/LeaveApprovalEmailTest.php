@@ -129,17 +129,16 @@ class LeaveApprovalEmailTest extends TestCase
         });
 
         $this->approveNext($leave, $this->manager);
-        $this->approveNext($leave, $this->director);
 
         Mail::assertSent(ApprovalPendingMail::class, function (ApprovalPendingMail $mail) {
             return $mail->hasTo($this->hr->email)
                 && $mail->approver->is($this->hr)
-                && $mail->approvedBy?->is($this->director);
+                && $mail->approvedBy?->is($this->manager);
         });
 
         $this->approveNext($leave, $this->hr);
 
-        Mail::assertSentCount(9);
+        Mail::assertSentCount(7);
         Mail::assertSent(RequestStatusMail::class, function (RequestStatusMail $mail) {
             return $mail->hasTo($this->employee->email)
                 && $mail->event === 'completed'
@@ -179,10 +178,9 @@ class LeaveApprovalEmailTest extends TestCase
 
         $this->approveNext($overtime, $this->leader);
         $this->approveNext($overtime, $this->manager);
-        $this->approveNext($overtime, $this->director);
         $this->approveNext($overtime, $this->hr);
 
-        Mail::assertSentCount(9);
+        Mail::assertSentCount(7);
         Mail::assertSent(RequestStatusMail::class, function (RequestStatusMail $mail) use ($overtime) {
             return $mail->hasTo($this->employee->email)
                 && $mail->event === 'completed'
@@ -197,11 +195,51 @@ class LeaveApprovalEmailTest extends TestCase
     {
         $chain = app(ApprovalService::class)->buildChain($this->employee, 'overtime');
 
-        $this->assertCount(4, $chain);
+        $this->assertCount(3, $chain);
         $this->assertTrue($chain[0]->is($this->leader));
         $this->assertTrue($chain[1]->is($this->manager));
-        $this->assertTrue($chain[2]->is($this->director));
-        $this->assertTrue($chain[3]->is($this->hr));
+        $this->assertTrue($chain[2]->is($this->hr));
+    }
+
+    public function test_chain_climbs_step_by_step_and_stops_at_department_head(): void
+    {
+        $chain = app(ApprovalService::class)->buildChain($this->employee, 'leave');
+
+        $this->assertCount(3, $chain);
+        $this->assertTrue($chain[0]->is($this->leader));
+        $this->assertTrue($chain[1]->is($this->manager));
+        $this->assertTrue($chain[2]->is($this->hr));
+    }
+
+    public function test_leadership_receives_requests_of_its_direct_reports(): void
+    {
+        $this->leader->update(['manager_id' => $this->director->id]);
+
+        $chain = app(ApprovalService::class)->buildChain($this->leader, 'leave');
+
+        $this->assertCount(2, $chain);
+        $this->assertTrue($chain[0]->is($this->director));
+        $this->assertTrue($chain[1]->is($this->hr));
+    }
+
+    public function test_department_head_requests_pass_through_leadership_before_hr(): void
+    {
+        $chain = app(ApprovalService::class)->buildChain($this->manager, 'leave');
+
+        $this->assertCount(2, $chain);
+        $this->assertTrue($chain[0]->is($this->director));
+        $this->assertTrue($chain[1]->is($this->hr));
+    }
+
+    public function test_leadership_does_not_receive_requests_of_indirect_reports(): void
+    {
+        $this->leader->update(['manager_id' => $this->director->id]);
+
+        $chain = app(ApprovalService::class)->buildChain($this->employee, 'leave');
+
+        $this->assertCount(2, $chain);
+        $this->assertTrue($chain[0]->is($this->leader));
+        $this->assertTrue($chain[1]->is($this->hr));
     }
 
     public function test_rejection_emails_requester_with_reason(): void
@@ -237,11 +275,10 @@ class LeaveApprovalEmailTest extends TestCase
         $leave = LeaveRequest::firstOrFail();
 
         $this->approveNext($leave, $this->leader);
-        $this->approveNext($leave, $this->manager);
 
         $directorApproval = $leave->fresh()->approvals()->where('status', 'pending')->firstOrFail();
 
-        $this->actingAs($this->director)
+        $this->actingAs($this->manager)
             ->post(route('approvals.approve-all', $directorApproval), [
                 'note' => 'Đồng ý toàn bộ, chuyển HR chốt.',
             ])
@@ -259,14 +296,14 @@ class LeaveApprovalEmailTest extends TestCase
         Mail::assertSent(ApprovalPendingMail::class, function (ApprovalPendingMail $mail) {
             return $mail->hasTo($this->hr->email)
                 && $mail->approver->is($this->hr)
-                && $mail->approvedBy?->is($this->director)
+                && $mail->approvedBy?->is($this->manager)
                 && $mail->approvedAllLevels;
         });
 
         Mail::assertSent(RequestStatusMail::class, function (RequestStatusMail $mail) {
             return $mail->hasTo($this->employee->email)
                 && $mail->event === 'progressed'
-                && $mail->approvedBy?->is($this->director)
+                && $mail->approvedBy?->is($this->manager)
                 && $mail->pendingWith?->is($this->hr)
                 && $mail->approvedAllLevels;
         });
@@ -287,7 +324,7 @@ class LeaveApprovalEmailTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame('pending', $leave->fresh()->status);
-        $this->assertSame(4, $leave->approvals()->where('status', 'pending')->count());
+        $this->assertSame(3, $leave->approvals()->where('status', 'pending')->count());
     }
 
     public function test_admin_approve_all_completes_even_hr_step(): void
@@ -319,15 +356,14 @@ class LeaveApprovalEmailTest extends TestCase
         });
     }
 
-    public function test_leave_chain_always_ends_with_hr(): void
+    public function test_request_managed_by_hr_goes_straight_to_hr(): void
     {
         $hrReport = $this->makeUser('hr-report@test.vn', $this->employee->role, 'Nhân viên HCNS', $this->hr->id);
 
         $chain = app(ApprovalService::class)->buildChain($hrReport, 'leave');
 
-        $this->assertCount(2, $chain);
-        $this->assertTrue($chain[0]->is($this->director));
-        $this->assertTrue($chain[1]->is($this->hr));
+        $this->assertCount(1, $chain);
+        $this->assertTrue($chain[0]->is($this->hr));
     }
 
     public function test_requester_without_manager_is_routed_to_the_whole_hr_team(): void
@@ -416,7 +452,7 @@ class LeaveApprovalEmailTest extends TestCase
         $leave = LeaveRequest::firstOrFail();
 
         $this->assertSame('pending', $leave->status);
-        $this->assertCount(4, $leave->approvals);
+        $this->assertCount(3, $leave->approvals);
     }
 
     public function test_approval_stats_count_pending_by_type_and_rejected_today(): void
