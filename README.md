@@ -43,7 +43,7 @@ php artisan migrate --seed
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Mở **http://127.0.0.1:8000** → màn hình đăng nhập dạng tách đôi có nút đăng nhập nhanh cho tài khoản demo.
+Mở **http://127.0.0.1:8000** → màn hình đăng nhập dạng tách đôi; đăng nhập bằng email công ty và mật khẩu.
 
 > Nếu chạy qua XAMPP Apache: trỏ document root vào thư mục `public/` hoặc dùng `php artisan serve`.
 
@@ -82,24 +82,18 @@ Lưu ý: đây là bản sao độc lập. Khi sửa mã nguồn, cần copy l�
 
 ---
 
-## 3. Tài khoản demo
+## 3. Tài khoản hệ thống
 
-Mật khẩu chung cho **tất cả** tài khoản demo: `Everland@123`
+Dữ liệu demo cũ đã được dọn khỏi hệ thống. Hai tài khoản quản trị hiện dùng:
 
-| Vai trò | Email | Nhân sự | Phạm vi |
-|---|---|---|---|
-| Admin | `admin@everland.vn` | Nguyễn Hoàng Anh | Toàn quyền hệ thống, mọi module quản trị |
-| Tổng Giám đốc | `director@everland.vn` | Trần Minh Quân | Duyệt cấp cao nhất, xem báo cáo toàn công ty |
-| HR | `hr@everland.vn` | HR | Quản lý nhân sự, quỹ phép, bước duyệt HR cuối của đơn nghỉ/OT |
-| Giám đốc Khối KD | `manager@everland.vn` | Lê Văn Hùng | Duyệt chuỗi Khối Kinh doanh, xem team & báo cáo |
-| Giám đốc Khối DA | `manager2@everland.vn` | Đỗ Thị Mai | Duyệt chuỗi Khối Dự án / Thiết kế |
-| Trưởng phòng KT | `ketoan@everland.vn` | Võ Quốc Bảo | Duyệt chuỗi Kế toán |
-| Trưởng nhóm KD1 | `leader@everland.vn` | Nguyễn Thị Lan | Duyệt cấp 1 cho nhóm Kinh doanh 1 |
-| Trưởng nhóm KD2 | `leader2@everland.vn` | Bùi Anh Tuấn | Duyệt cấp 1 cho nhóm Kinh doanh 2 |
-| Trưởng nhóm TK | `leader3@everland.vn` | Hoàng Ngọc Diệp | Duyệt cấp 1 cho nhóm Thiết kế |
-| Nhân viên | `employee@everland.vn` | Trần Văn Nam | Tạo đơn nghỉ/OT, xem quỹ phép, lịch, thông báo |
+Mật khẩu mặc định của cả hai tài khoản: `123456789`
 
-Các tài khoản nhân viên khác: `huong.ly@`, `thang.phan@`, `khoi.dang@`, `trang.nguyen@`, `cuong.le@`, `linh.trinh@`, `phuc.mai@`, `yen.nguyen@`, `long.vu@`, `tam.bui@`, `hong.ngo@`, `tuan.doan@` + `everland.vn`.
+| Vai trò | Email | Phạm vi |
+|---|---|---|
+| Quản trị hệ thống | `hethongnghiphep@everland.vn` | Toàn quyền hệ thống, mọi module quản trị (tài khoản được bảo vệ) |
+| HR | `hr@everland.vn` | Quản lý nhân sự, quỹ phép, bước duyệt HR cuối của đơn nghỉ/OT |
+
+Ngoài ra hệ thống đang có các tài khoản nhân sự do quản trị viên tạo hoặc import.
 
 ---
 
@@ -197,7 +191,7 @@ routes/web.php                  # Toàn bộ route có middleware auth + can:
 ## 8. Lệnh hữu ích
 
 ```bash
-php artisan migrate:fresh --seed   # Reset sạch DB và nạp lại dữ liệu demo
+php artisan migrate:fresh --seed   # Reset sạch DB và nạp lại dữ liệu demo (tài khoản demo dùng mật khẩu Everland@123)
 php artisan test                   # Chạy test (nếu có)
 php artisan route:list             # Xem toàn bộ route + middleware quyền
 php artisan optimize:clear         # Xoá cache config/route/view
@@ -208,6 +202,6 @@ php artisan optimize:clear         # Xoá cache config/route/view
 ## 9. Lưu ý khi triển khai
 
 - Đổi `APP_URL`, `APP_ENV=production`, `APP_DEBUG=false` trong `.env`.
-- Đặt mật khẩu MySQL thay vì `root` trống; đổi mật khẩu tài khoản admin demo.
+- Đặt mật khẩu MySQL thay vì `root` trống; đổi mật khẩu hai tài khoản quản trị (`hethongnghiphep@everland.vn`, `hr@everland.vn`).
 - Ứng dụng ghi file vào `storage/logs` và `public/uploads/attachments` → cần quyền ghi.
 - Không commit file `.env` lên kho mã nguồn.
