@@ -368,8 +368,7 @@ class ReportController extends Controller
         $sheet->setTitle('Bảng phép năm');
 
         $leftHeaders = [
-            'STT', 'MNV', 'Họ và tên', 'Chức vụ', 'Bộ phận', 'Ngày gia nhập',
-            'Ngày chính thức', 'Ngày nghỉ việc',
+            'STT', 'MNV', 'Họ và tên', 'Chức vụ', 'Bộ phận',
             "Tổng số ngày phép được hưởng {$year}",
             "Phép + Bù còn lại {$year}",
             "Số phép đã sử dụng {$year}",
@@ -427,10 +426,9 @@ class ReportController extends Controller
             $sheet->setCellValue("C{$row}", $user->name);
             $sheet->setCellValue("D{$row}", $user->position);
             $sheet->setCellValue("E{$row}", $user->department?->name);
-            $sheet->setCellValue("F{$row}", $user->join_date?->format('d/m/Y'));
-            $sheet->setCellValue("I{$row}", round($entitled, 2));
-            $sheet->setCellValue("J{$row}", round(max(0, $entitled - $usedDays), 2));
-            $sheet->setCellValue("K{$row}", round($usedDays, 2));
+            $sheet->setCellValue("F{$row}", round($entitled, 2));
+            $sheet->setCellValue("G{$row}", round(max(0, $entitled - $usedDays), 2));
+            $sheet->setCellValue("H{$row}", round($usedDays, 2));
 
             for ($month = 1; $month <= 12; $month++) {
                 if ($month > $cutoff) {
@@ -446,9 +444,8 @@ class ReportController extends Controller
             $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->getAlignment()
                 ->setVertical(Alignment::VERTICAL_CENTER);
             $sheet->getStyle("A{$row}:B{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("F{$row}:H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("I{$row}:{$lastColumn}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("I{$row}:{$lastColumn}{$row}")->getNumberFormat()->setFormatCode('0.0');
+            $sheet->getStyle("F{$row}:{$lastColumn}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("F{$row}:{$lastColumn}{$row}")->getNumberFormat()->setFormatCode('0.0');
             $row++;
         }
 
@@ -458,7 +455,7 @@ class ReportController extends Controller
             $sheet->getStyle('A4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
-        $widths = ['A' => 6, 'B' => 12, 'C' => 26, 'D' => 20, 'E' => 24, 'F' => 13, 'G' => 14, 'H' => 14, 'I' => 16, 'J' => 16, 'K' => 16];
+        $widths = ['A' => 6, 'B' => 12, 'C' => 26, 'D' => 20, 'E' => 24, 'F' => 16, 'G' => 16, 'H' => 16];
         foreach ($widths as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }

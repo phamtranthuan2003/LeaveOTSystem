@@ -11,6 +11,10 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx as XlsxReader;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Tests\TestCase;
 
 class CalendarExportTest extends TestCase
@@ -56,16 +60,24 @@ class CalendarExportTest extends TestCase
     {
         $this->makeLeave($this->employee, '2026-03-10', '2026-03-11');
 
-        $rows = $this->csvRows(
-            $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']))
-        );
+        $response = $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']));
+        $response->assertOk();
+        $this->assertStringContainsString('lich-nghi-2026-03.xlsx', (string) $response->headers->get('content-disposition'));
 
-        $this->assertSame(['STT', 'MNV', 'Họ và tên', 'Bộ phận'], array_slice($rows[0], 0, 4));
-        $this->assertCount(4 + 31 + 2, $rows[0]);
-        $this->assertSame('1', $rows[0][4]);
-        $this->assertSame('31', $rows[0][34]);
-        $this->assertSame('Tổng ngày', $rows[0][35]);
-        $this->assertSame('Chi tiết mã', $rows[0][36]);
+        $sheet = $this->sheet($response);
+        $rows = $sheet->toArray();
+
+        $this->assertSame('BẢNG THEO DÕI NGHỈ PHÉP THÁNG 3/2026', $rows[0][0]);
+        $this->assertArrayHasKey('A1:AK1', $sheet->getMergeCells());
+        $this->assertArrayHasKey('A2:A3', $sheet->getMergeCells());
+        $this->assertArrayHasKey('E2:AI2', $sheet->getMergeCells());
+
+        $this->assertSame(['STT', 'MNV', 'Họ và tên', 'Bộ phận'], array_slice($rows[1], 0, 4));
+        $this->assertSame('THÁNG 3/2026', $rows[1][4]);
+        $this->assertSame('Tổng ngày', $rows[1][35]);
+        $this->assertSame('Chi tiết mã', $rows[1][36]);
+        $this->assertSame('1', (string) $rows[2][4]);
+        $this->assertSame('31', (string) $rows[2][34]);
 
         $employeeRow = $this->rowFor($rows, 'NV001');
 
@@ -73,13 +85,29 @@ class CalendarExportTest extends TestCase
         $this->assertSame('Phòng Kỹ thuật', $employeeRow[3]);
         $this->assertSame('1 (AL)', $employeeRow[4 + 9]);
         $this->assertSame('1 (AL)', $employeeRow[4 + 10]);
-        $this->assertSame('', $employeeRow[4 + 8]);
-        $this->assertSame('', $employeeRow[4 + 11]);
-        $this->assertSame('2', $employeeRow[35]);
+        $this->assertSame('', (string) $employeeRow[4 + 8]);
+        $this->assertSame('', (string) $employeeRow[4 + 11]);
+        $this->assertSame(2.0, (float) $employeeRow[35]);
         $this->assertSame('2 (AL)', $employeeRow[36]);
+    }
 
-        $this->assertContains(['Ký hiệu loại phép'], $rows);
-        $this->assertContains(['AL', 'Phép năm'], $rows);
+    public function test_export_uses_borders_and_dark_header_fill(): void
+    {
+        $this->makeLeave($this->employee, '2026-03-10', '2026-03-10');
+
+        $sheet = $this->sheet(
+            $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']))
+        );
+
+        $header = $sheet->getStyle('A2');
+        $this->assertSame(Fill::FILL_SOLID, $header->getFill()->getFillType());
+        $this->assertSame('FF1F3864', $header->getFill()->getStartColor()->getARGB());
+        $this->assertSame('FFFFFFFF', $header->getFont()->getColor()->getARGB());
+        $this->assertSame(Border::BORDER_THIN, $header->getBorders()->getTop()->getBorderStyle());
+
+        $this->assertSame('FF1F3864', $sheet->getStyle('A1')->getFont()->getColor()->getARGB());
+        $this->assertSame(Border::BORDER_THIN, $sheet->getStyle('A4')->getBorders()->getTop()->getBorderStyle());
+        $this->assertSame('FFB8C4D9', $sheet->getStyle('A4')->getBorders()->getTop()->getColor()->getARGB());
     }
 
     public function test_export_shows_leave_days_with_code_and_skips_holidays(): void
@@ -104,17 +132,17 @@ class CalendarExportTest extends TestCase
             'decided_at' => now(),
         ]);
 
-        $rows = $this->csvRows(
+        $rows = $this->sheet(
             $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']))
-        );
+        )->toArray();
 
         $employeeRow = $this->rowFor($rows, 'NV001');
 
-        $this->assertSame('', $employeeRow[4 + 11]);
+        $this->assertSame('', (string) $employeeRow[4 + 11]);
         $this->assertSame('1 (AL)', $employeeRow[4 + 12]);
         $this->assertSame('0.5 (AL)', $employeeRow[4 + 13]);
         $this->assertSame('0.5 (AL)', $employeeRow[4 + 16]);
-        $this->assertSame('2', $employeeRow[35]);
+        $this->assertSame(2.0, (float) $employeeRow[35]);
         $this->assertSame('2 (AL)', $employeeRow[36]);
     }
 
@@ -123,14 +151,15 @@ class CalendarExportTest extends TestCase
         $this->makeLeave($this->employee, '2026-03-10', '2026-03-10');
         $this->makeLeave($this->manager, '2026-03-10', '2026-03-10');
 
-        $response = $this->actingAs($this->employee)
-            ->get(route('calendar.export', ['month' => '2026-03']));
+        $rows = $this->sheet(
+            $this->actingAs($this->employee)->get(route('calendar.export', ['month' => '2026-03']))
+        )->toArray();
 
-        $content = $response->streamedContent();
+        $names = array_column(array_slice($rows, 3), 2);
 
-        $this->assertStringContainsString('Nhân viên Nam', $content);
-        $this->assertStringNotContainsString('Trưởng nhóm Bình', $content);
-        $this->assertStringNotContainsString('Nhân sự Hoa', $content);
+        $this->assertContains('Nhân viên Nam', $names);
+        $this->assertNotContains('Trưởng nhóm Bình', $names);
+        $this->assertNotContains('Nhân sự Hoa', $names);
     }
 
     public function test_export_hides_admin_and_hr_leave_entries(): void
@@ -139,11 +168,11 @@ class CalendarExportTest extends TestCase
         $this->hr->update(['employee_code' => 'HR001']);
         $this->makeLeave($this->hr, '2026-03-10', '2026-03-10');
 
-        $rows = $this->csvRows(
+        $rows = $this->sheet(
             $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']))
-        );
+        )->toArray();
 
-        $codes = array_column(array_slice($rows, 1), 1);
+        $codes = array_column(array_slice($rows, 3), 1);
 
         $this->assertContains('NV001', $codes);
         $this->assertNotContains('HR001', $codes);
@@ -167,17 +196,17 @@ class CalendarExportTest extends TestCase
             }
         }
 
-        $this->fail("Không tìm thấy dòng nhân sự {$employeeCode} trong CSV.");
+        $this->fail("Không tìm thấy dòng nhân sự {$employeeCode} trong file xuất.");
     }
 
-    private function csvRows(TestResponse $response): array
+    private function sheet(TestResponse $response): Worksheet
     {
         $response->assertOk();
 
-        $content = str_replace("\xEF\xBB\xBF", '', $response->streamedContent());
-        $lines = preg_split('/\r\n|\n|\r/', trim($content));
+        $path = tempnam(sys_get_temp_dir(), 'calendar-export').'.xlsx';
+        file_put_contents($path, $response->streamedContent());
 
-        return array_map(fn ($line) => str_getcsv($line, ',', '"', ''), $lines);
+        return (new XlsxReader)->load($path)->getSheet(0);
     }
 
     private function makeLeave(User $user, string $start, string $end): LeaveRequest

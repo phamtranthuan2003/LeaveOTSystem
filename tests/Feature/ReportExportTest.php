@@ -117,22 +117,22 @@ class ReportExportTest extends TestCase
         $this->assertSame('STT', $roster->getCell('A2')->getValue());
         $this->assertSame('MNV', $roster->getCell('B2')->getValue());
         $this->assertSame('Họ và tên', $roster->getCell('C2')->getValue());
-        $this->assertSame('Tổng số ngày phép được hưởng '.now()->year, $roster->getCell('I2')->getValue());
-        $this->assertSame('NĂM '.now()->year, $roster->getCell('L2')->getValue());
-        $this->assertSame(1, $roster->getCell('L3')->getValue());
-        $this->assertSame(12, $roster->getCell('W3')->getValue());
+        $this->assertSame('Tổng số ngày phép được hưởng '.now()->year, $roster->getCell('F2')->getValue());
+        $this->assertSame('NĂM '.now()->year, $roster->getCell('I2')->getValue());
+        $this->assertSame(1, $roster->getCell('I3')->getValue());
+        $this->assertSame(12, $roster->getCell('T3')->getValue());
 
         $this->assertSame(1, $roster->getCell('A4')->getValue());
         $this->assertSame('EVG-0001', $roster->getCell('B4')->getValue());
         $this->assertSame('Nguyễn Văn A', $roster->getCell('C4')->getValue());
         $this->assertSame('Kế toán viên', $roster->getCell('D4')->getValue());
         $this->assertSame('Phòng Kế toán', $roster->getCell('E4')->getValue());
+        $this->assertSame(0.0, (float) $roster->getCell('F4')->getValue());
+        $this->assertSame(0.0, (float) $roster->getCell('G4')->getValue());
+        $this->assertSame(4.5, (float) $roster->getCell('H4')->getValue());
         $this->assertSame(0.0, (float) $roster->getCell('I4')->getValue());
-        $this->assertSame(0.0, (float) $roster->getCell('J4')->getValue());
-        $this->assertSame(4.5, (float) $roster->getCell('K4')->getValue());
-        $this->assertSame(0.0, (float) $roster->getCell('L4')->getValue());
-        $this->assertSame(4.5, (float) $roster->getCell('V4')->getValue());
-        $this->assertSame(0.0, (float) $roster->getCell('W4')->getValue());
+        $this->assertSame(4.5, (float) $roster->getCell('S4')->getValue());
+        $this->assertSame(0.0, (float) $roster->getCell('T4')->getValue());
 
         $this->assertSame(4, $this->countCharts($path));
 
@@ -171,15 +171,15 @@ class ReportExportTest extends TestCase
 
         $roster = $spreadsheet->getSheetByName('Bảng phép năm');
         $this->assertNotNull($roster);
-        $this->assertSame(1, $roster->getCell('L3')->getValue());
-        $this->assertSame(12, $roster->getCell('W3')->getValue());
+        $this->assertSame(1, $roster->getCell('I3')->getValue());
+        $this->assertSame(12, $roster->getCell('T3')->getValue());
 
-        $this->assertSame(2.0, (float) $roster->getCell('N4')->getValue());
         $this->assertSame(2.0, (float) $roster->getCell('K4')->getValue());
-        $this->assertSame(0.0, (float) $roster->getCell('S4')->getValue());
-        $this->assertNull($roster->getCell('U4')->getValue());
-        $this->assertNull($roster->getCell('V4')->getValue());
-        $this->assertNull($roster->getCell('W4')->getValue());
+        $this->assertSame(2.0, (float) $roster->getCell('H4')->getValue());
+        $this->assertSame(0.0, (float) $roster->getCell('P4')->getValue());
+        $this->assertNull($roster->getCell('R4')->getValue());
+        $this->assertNull($roster->getCell('S4')->getValue());
+        $this->assertNull($roster->getCell('T4')->getValue());
 
         @unlink($path);
     }

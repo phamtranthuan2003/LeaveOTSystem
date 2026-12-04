@@ -79,7 +79,7 @@ Route::middleware('auth')->group(function () {
     // Lịch, đội nhóm, quỹ phép
     Route::get('/calendar', [CalendarController::class, 'index'])
         ->middleware('can:calendar.view')->name('calendar.index');
-    Route::get('/calendar/export', [CalendarController::class, 'exportCsv'])
+    Route::get('/calendar/export', [CalendarController::class, 'export'])
         ->middleware('can:calendar.view')->name('calendar.export');
     Route::get('/balances', [BalanceController::class, 'index'])
         ->middleware('can:balance.view.own')->name('balances.index');
