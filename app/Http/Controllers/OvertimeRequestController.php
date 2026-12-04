@@ -8,6 +8,7 @@ use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\AttachmentStorage;
+use App\Services\AuditLogger;
 use App\Services\LeaveCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +31,7 @@ class OvertimeRequestController extends Controller
 
         $base = OvertimeRequest::query();
         $base->when($scope === 'mine', fn ($q) => $q->where('user_id', $user->id));
+        $base->when($scope === 'all', fn ($q) => $q->whereHas('user', fn ($uq) => $uq->excludingAdminAndHr()));
         $base->when($year !== 'all', fn ($q) => $q->whereYear('ot_date', (int) $year));
 
         $stats = (clone $base)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -211,6 +213,29 @@ class OvertimeRequestController extends Controller
         $result = $approvals->cancel($overtime, $request->user());
 
         return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function destroy(Request $request, OvertimeRequest $overtime): RedirectResponse
+    {
+        $code = $overtime->code;
+        $owner = $overtime->user?->name;
+        $attachment = $overtime->attachment;
+
+        DB::transaction(function () use ($overtime) {
+            $overtime->approvals()->delete();
+            $overtime->delete();
+        });
+
+        if ($attachment && file_exists(AttachmentStorage::path($attachment))) {
+            @unlink(AttachmentStorage::path($attachment));
+        }
+
+        AuditLogger::log('overtime.delete', 'overtime', "Xoá đơn OT {$code} của {$owner}");
+
+        $scope = $request->input('scope') === 'mine' ? 'mine' : 'all';
+
+        return redirect()->route('overtime.index', ['scope' => $scope])
+            ->with('success', "Đã xoá đơn OT {$code}.");
     }
 
     protected function authorizeView(User $user, OvertimeRequest $overtime): void

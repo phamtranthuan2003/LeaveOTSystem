@@ -37,6 +37,7 @@ class LeaveRequestController extends Controller
 
         $base = LeaveRequest::query();
         $base->when($scope === 'mine', fn ($q) => $q->where('user_id', $user->id));
+        $base->when($scope === 'all', fn ($q) => $q->whereHas('user', fn ($uq) => $uq->excludingAdminAndHr()));
         $base->when($year !== 'all', fn ($q) => $q->whereYear('start_date', (int) $year));
 
         $stats = (clone $base)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -78,6 +79,7 @@ class LeaveRequestController extends Controller
 
         $handovers = $user->department_id
             ? User::active()
+                ->excludingAdminAndHr()
                 ->where('id', '!=', $user->id)
                 ->where('department_id', $user->department_id)
                 ->orderBy('name')
@@ -113,6 +115,7 @@ class LeaveRequestController extends Controller
 
         $handovers = $user->department_id
             ? User::active()
+                ->excludingAdminAndHr()
                 ->where('id', '!=', $user->id)
                 ->where('department_id', $user->department_id)
                 ->orderBy('name')
@@ -332,7 +335,11 @@ class LeaveRequestController extends Controller
         if (! empty($data['handover_to'])) {
             $handover = User::find($data['handover_to']);
 
-            if (! $owner->department_id || (int) $handover?->department_id !== (int) $owner->department_id) {
+            if (! $handover || $handover->isRole('admin', 'hr') || $handover->status !== 'active') {
+                throw ValidationException::withMessages(['handover_to' => 'Người nhận bàn giao không hợp lệ.']);
+            }
+
+            if (! $owner->department_id || (int) $handover->department_id !== (int) $owner->department_id) {
                 throw ValidationException::withMessages(['handover_to' => 'Người nhận bàn giao phải cùng phòng ban.']);
             }
         }

@@ -355,7 +355,7 @@ class BalanceController extends Controller
 
         $userLookup = [];
 
-        foreach (User::query()->get(['id', 'employee_code', 'email']) as $employee) {
+        foreach (User::query()->excludingAdminAndHr()->get(['id', 'employee_code', 'email']) as $employee) {
             foreach (array_filter([$employee->employee_code, $employee->email]) as $handle) {
                 $key = CsvFile::normalize($handle);
 

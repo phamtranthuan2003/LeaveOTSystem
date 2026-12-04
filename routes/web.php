@@ -63,6 +63,8 @@ Route::middleware('auth')->group(function () {
         ->name('overtime.show');
     Route::post('/overtime/{overtime}/cancel', [OvertimeRequestController::class, 'cancel'])
         ->middleware('can:ot.cancel.own')->name('overtime.cancel');
+    Route::delete('/overtime/{overtime}', [OvertimeRequestController::class, 'destroy'])
+        ->middleware('can:ot.delete')->name('overtime.destroy');
 
     // Duyệt thác nước
     Route::get('/approvals', [ApprovalController::class, 'index'])

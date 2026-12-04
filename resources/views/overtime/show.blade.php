@@ -17,6 +17,16 @@
             </button>
         </form>
     @endif
+    @can('ot.delete')
+        <form method="POST" action="{{ route('overtime.destroy', $overtime) }}" data-confirm="Xoá vĩnh viễn đơn OT {{ $overtime->code }}? Đơn đã duyệt cũng sẽ bị xoá khỏi báo cáo.">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn btn-danger btn-sm">
+                <svg class="icon"><use href="#i-trash"></use></svg>
+                Xoá đơn
+            </button>
+        </form>
+    @endcan
 @endsection
 
 @section('content')

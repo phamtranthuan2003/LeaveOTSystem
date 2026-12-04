@@ -264,7 +264,13 @@ class DepartmentController extends Controller
             'code'        => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('departments', 'code')->ignore($department?->id)],
             'name'        => ['required', 'string', 'max:255'],
             'parent_id'   => ['nullable', 'exists:departments,id'],
-            'manager_id'  => ['nullable', 'exists:users,id'],
+            'manager_id'  => ['nullable', 'exists:users,id', function (string $attribute, mixed $value, $fail) {
+                $manager = User::find($value);
+
+                if ($manager && ($manager->isRole('admin', 'hr') || $manager->status !== 'active')) {
+                    $fail('Quản lý phòng ban phải là nhân sự đang hoạt động.');
+                }
+            }],
             'description' => ['nullable', 'string', 'max:500'],
             'sort_order'  => ['nullable', 'integer', 'min:0', 'max:9999'],
             'active'      => ['nullable', 'boolean'],
@@ -291,7 +297,7 @@ class DepartmentController extends Controller
     protected function managerOptions()
     {
         return User::active()
-            ->whereHas('role', fn ($q) => $q->where('slug', '!=', 'admin'))
+            ->excludingAdminAndHr()
             ->orderBy('name')
             ->get();
     }

@@ -212,6 +212,16 @@
                                             <svg class="icon"><use href="#i-eye"></use></svg>
                                             Xem
                                         </a>
+                                        @can('ot.delete')
+                                            <form method="POST" action="{{ route('overtime.destroy', $ot) }}" data-confirm="Xoá vĩnh viễn đơn OT {{ $ot->code }}? Đơn đã duyệt cũng sẽ bị xoá khỏi báo cáo.">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="scope" value="{{ $scope }}">
+                                                <button type="submit" class="btn btn-danger-soft btn-sm" aria-label="Xoá vĩnh viễn đơn OT {{ $ot->code }}">
+                                                    <svg class="icon"><use href="#i-trash"></use></svg>
+                                                </button>
+                                            </form>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

@@ -18,6 +18,7 @@ return [
             'ot.create'             => 'Đăng ký làm thêm giờ',
             'ot.view.own'           => 'Xem đơn OT của mình',
             'ot.cancel.own'         => 'Huỷ đơn OT của mình',
+            'ot.delete'             => 'Xoá vĩnh viễn đơn OT',
             'ot.approve'            => 'Duyệt đăng ký OT',
             'ot.view.all'           => 'Xem toàn bộ đơn OT',
         ],
@@ -122,6 +123,7 @@ return [
         'hr' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'leave.view.all', 'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'ot.view.all',
+            'ot.delete',
             'calendar.view', 'balance.view.own', 'balance.view.all',
             'balance.update', 'balance.adjust',
             'user.view', 'user.create', 'user.update', 'user.toggle', 'user.reset_password', 'user.delete',

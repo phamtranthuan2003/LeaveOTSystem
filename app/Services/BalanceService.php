@@ -110,6 +110,7 @@ class BalanceService
         $accrued = 0;
 
         User::active()
+            ->excludingAdminAndHr()
             ->chunkById(200, function ($users) use ($type, $year, $marker, $month, $isAnnual, &$accrued) {
             foreach ($users as $user) {
                 $changed = DB::transaction(function () use ($user, $type, $year, $marker, $month, $isAnnual) {

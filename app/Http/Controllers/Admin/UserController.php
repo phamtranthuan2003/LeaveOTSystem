@@ -500,7 +500,7 @@ class UserController extends Controller
             ->setCreator('Everland Leave & OT')
             ->setTitle('Mẫu import quản lý trực tiếp');
 
-        $users = User::with('manager')->orderBy('name')->get();
+        $users = User::with('manager')->excludingAdminAndHr()->orderBy('name')->get();
         $allLabels = $users->map(fn (User $user) => $this->staffLabel($user))->values();
         $activeLabels = $users->where('status', 'active')
             ->map(fn (User $user) => $this->staffLabel($user))->values();
@@ -618,7 +618,12 @@ class UserController extends Controller
             return back()->with('error', 'Tệp thiếu cột Nhân sự hoặc Quản lý trực tiếp. Hãy dùng file mẫu mới nhất.');
         }
 
-        $users = User::with('manager')->orderBy('name')->get();
+        $users = User::with(['manager', 'role'])->orderBy('name')->get();
+        $systemIds = $users
+            ->filter(fn (User $user) => $user->isRole('admin', 'hr'))
+            ->pluck('id')
+            ->flip()
+            ->all();
         $byLabel = [];
         $byCode = [];
         $byEmail = [];
@@ -687,6 +692,10 @@ class UserController extends Controller
                 continue;
             }
 
+            if (isset($systemIds[$staff->id])) {
+                continue;
+            }
+
             if (isset($seen[$staff->id])) {
                 $errors[] = "Dòng {$line}: nhân sự {$staff->name} xuất hiện nhiều lần trong tệp.";
 
@@ -699,6 +708,12 @@ class UserController extends Controller
 
             if ($managerValue !== null && ! $manager) {
                 $errors[] = "Dòng {$line}: không tìm thấy quản lý \"{$managerValue}\".";
+
+                continue;
+            }
+
+            if ($manager && isset($systemIds[$manager->id])) {
+                $errors[] = "Dòng {$line}: {$manager->name} là tài khoản quản trị/nhân sự, không thể làm quản lý trực tiếp.";
 
                 continue;
             }
@@ -807,6 +822,7 @@ class UserController extends Controller
             ->get();
 
         $managerOptions = User::active()
+            ->excludingAdminAndHr()
             ->orderBy('name')
             ->get()
             ->map(fn (User $user) => [
@@ -841,8 +857,8 @@ class UserController extends Controller
 
             $managerId = $managerId === '' || $managerId === null ? null : (int) $managerId;
 
-            if ($managerId !== null && ! $users->has($managerId)) {
-                $errors[] = "{$user->name}: quản lý được chọn không tồn tại.";
+            if ($managerId !== null && ! isset($allowed[$managerId])) {
+                $errors[] = "{$user->name}: quản lý được chọn không hợp lệ.";
                 $invalid[$id] = true;
 
                 continue;
@@ -931,7 +947,7 @@ class UserController extends Controller
 
     protected function managerAssignableUsers(User $actor): Builder
     {
-        return $this->staffScope($actor)->where('is_protected', false);
+        return $this->staffScope($actor)->excludingAdminAndHr()->where('is_protected', false);
     }
 
     public function edit(Request $request, User $user): View|RedirectResponse
@@ -1279,7 +1295,7 @@ class UserController extends Controller
 
     protected function managerPool(?User $excluded = null): array
     {
-        $query = User::active()->orderBy('name');
+        $query = User::active()->excludingAdminAndHr()->orderBy('name');
 
         if ($excluded) {
             $query->where('id', '!=', $excluded->id)
@@ -1299,9 +1315,9 @@ class UserController extends Controller
             return null;
         }
 
-        $manager = User::find($managerId);
+        $manager = User::active()->excludingAdminAndHr()->find($managerId);
 
-        if (! $manager || $manager->status !== 'active') {
+        if (! $manager) {
             return 'Quản lý trực tiếp phải là nhân sự đang hoạt động.';
         }
 

@@ -34,6 +34,8 @@ class UserManagerImportTest extends TestCase
     public function test_template_lists_every_staff_member_with_their_current_manager_and_dropdowns(): void
     {
         $staff = $this->makeUser('Staff One', 'staff.one@test.vn', 'EVG-2001', $this->employeeRole->id, $this->managerA->id);
+        $hrRole = Role::create(['slug' => 'hr', 'name' => 'Nhân sự']);
+        $hr = $this->makeUser('HR Person', 'hr@test.vn', 'EVG-9001', $hrRole->id);
 
         $response = $this->actingAs($this->admin)->get(route('admin.users.import-managers.template'));
 
@@ -60,6 +62,9 @@ class UserManagerImportTest extends TestCase
 
         $this->assertContains('Manager A (EVG-1001)', $labels);
         $this->assertContains('Manager B (EVG-1002)', $labels);
+        $this->assertNotContains('Quản trị viên (admin@test.vn)', $labels);
+        $this->assertNotContains('HR Person (EVG-9001)', $labels);
+        $this->assertNotContains('HR Person (EVG-9001)', $managers);
 
         $this->assertSame(DataValidation::TYPE_LIST, $sheet->getCell('A2')->getDataValidation()->getType());
         $this->assertSame(DataValidation::TYPE_LIST, $sheet->getCell('B2')->getDataValidation()->getType());
@@ -92,6 +97,33 @@ class UserManagerImportTest extends TestCase
         $this->assertSame($this->managerB->id, $staff->fresh()->manager_id);
         $this->assertNull($cleared->fresh()->manager_id);
         $this->assertSame($this->managerB->id, $unchanged->fresh()->manager_id);
+    }
+
+    public function test_import_skips_admin_and_hr_accounts_and_rejects_them_as_managers(): void
+    {
+        $staff = $this->makeUser('Staff One', 'staff.one@test.vn', 'EVG-2001', $this->employeeRole->id, $this->managerA->id);
+        $hrRole = Role::create(['slug' => 'hr', 'name' => 'Nhân sự']);
+        $hr = $this->makeUser('HR Person', 'hr@test.vn', 'EVG-9001', $hrRole->id);
+
+        $file = $this->csv([
+            ['Quản trị viên (admin@test.vn)', 'Manager B (EVG-1002)'],
+            ['HR Person (EVG-9001)', 'Manager B (EVG-1002)'],
+            ['Staff One (EVG-2001)', 'HR Person (EVG-9001)'],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.import-managers'), ['file' => $file])
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('error')
+            ->assertSessionHas('manager_import_errors');
+
+        $errors = session('manager_import_errors');
+
+        $this->assertCount(1, $errors);
+        $this->assertStringContainsString('tài khoản quản trị/nhân sự', $errors[0]);
+        $this->assertSame($this->managerA->id, $staff->fresh()->manager_id);
+        $this->assertNull($this->admin->fresh()->manager_id);
+        $this->assertNull($hr->fresh()->manager_id);
     }
 
     public function test_import_reports_invalid_rows_but_applies_valid_ones(): void
