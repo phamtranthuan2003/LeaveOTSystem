@@ -165,21 +165,25 @@ class CalendarController extends Controller
 
         $marks = [];
         $legend = [];
+        $holidays = Holiday::whereBetween('holiday_date', [$start->toDateString(), $end->toDateString()])
+            ->pluck('holiday_date')
+            ->map(fn ($date) => Carbon::parse($date)->toDateString())
+            ->all();
 
         foreach ($leaves as $leave) {
             $code = $leave->leaveType?->code ?: 'NP';
             $legend[$code] = $leave->leaveType?->name ?? 'Nghỉ phép';
-            $suffix = match ($leave->day_type) {
-                'morning' => ' (sáng)',
-                'afternoon' => ' (chiều)',
-                default => '',
-            };
 
             $day = $leave->start_date->copy()->max($start);
             $last = $leave->end_date->copy()->min($end);
 
             while ($day->lte($last)) {
-                $marks[$leave->user_id][$day->day][] = $code.$suffix;
+                $days = $this->leaveDayAmount($day, $leave, $holidays);
+
+                if ($days > 0) {
+                    $marks[$leave->user_id][$day->day][] = ['code' => $code, 'days' => $days];
+                }
+
                 $day->addDay();
             }
         }
@@ -196,7 +200,8 @@ class CalendarController extends Controller
 
         $headers = array_merge(
             ['STT', 'MNV', 'Họ và tên', 'Bộ phận'],
-            array_map('strval', $days)
+            array_map('strval', $days),
+            ['Tổng ngày', 'Chi tiết mã']
         );
 
         $rows = [];
@@ -209,9 +214,31 @@ class CalendarController extends Controller
                 $employee->department?->name ?? '',
             ];
 
+            $totalDays = 0.0;
+            $byCode = [];
+
             foreach ($days as $day) {
-                $row[] = implode(' / ', $marks[$employee->id][$day] ?? []);
+                $entries = $marks[$employee->id][$day] ?? [];
+
+                foreach ($entries as $entry) {
+                    $totalDays += $entry['days'];
+                    $byCode[$entry['code']] = ($byCode[$entry['code']] ?? 0) + $entry['days'];
+                }
+
+                $row[] = implode(' / ', array_map(
+                    fn (array $entry) => $this->formatDays($entry['days']).' ('.$entry['code'].')',
+                    $entries
+                ));
             }
+
+            ksort($byCode);
+
+            $row[] = $totalDays > 0 ? $this->formatDays($totalDays) : '';
+            $row[] = implode(' / ', array_map(
+                fn (string $code, float $days) => $this->formatDays($days).' ('.$code.')',
+                array_keys($byCode),
+                $byCode
+            ));
 
             $rows[] = $row;
         }
@@ -227,5 +254,29 @@ class CalendarController extends Controller
         }
 
         return CsvFile::download('lich-nghi-'.$month->format('Y-m').'.csv', $headers, $rows);
+    }
+
+    /**
+     * Số ngày nghỉ thực tế của đơn trong một ngày: T2–T6 = 1, T7 = 0,5, CN/ngày lễ = 0;
+     * nghỉ nửa ngày (sáng/chiều) = 0,5, riêng chiều Thứ 7 không trừ ngày phép.
+     */
+    protected function leaveDayAmount(Carbon $day, LeaveRequest $leave, array $holidays): float
+    {
+        if ($day->isSunday() || in_array($day->toDateString(), $holidays, true)) {
+            return 0.0;
+        }
+
+        $halfDay = in_array($leave->day_type, ['morning', 'afternoon'], true);
+
+        if ($day->isSaturday()) {
+            return $halfDay && $leave->day_type === 'afternoon' ? 0.0 : 0.5;
+        }
+
+        return $halfDay ? 0.5 : 1.0;
+    }
+
+    protected function formatDays(float $days): string
+    {
+        return rtrim(rtrim(number_format($days, 2, '.', ''), '0'), '.');
     }
 }

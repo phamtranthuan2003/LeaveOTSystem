@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Department;
+use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Permission;
@@ -60,21 +61,61 @@ class CalendarExportTest extends TestCase
         );
 
         $this->assertSame(['STT', 'MNV', 'Họ và tên', 'Bộ phận'], array_slice($rows[0], 0, 4));
-        $this->assertCount(4 + 31, $rows[0]);
+        $this->assertCount(4 + 31 + 2, $rows[0]);
         $this->assertSame('1', $rows[0][4]);
         $this->assertSame('31', $rows[0][34]);
+        $this->assertSame('Tổng ngày', $rows[0][35]);
+        $this->assertSame('Chi tiết mã', $rows[0][36]);
 
         $employeeRow = $this->rowFor($rows, 'NV001');
 
         $this->assertSame('Nhân viên Nam', $employeeRow[2]);
         $this->assertSame('Phòng Kỹ thuật', $employeeRow[3]);
-        $this->assertSame('AL', $employeeRow[4 + 9]);
-        $this->assertSame('AL', $employeeRow[4 + 10]);
+        $this->assertSame('1 (AL)', $employeeRow[4 + 9]);
+        $this->assertSame('1 (AL)', $employeeRow[4 + 10]);
         $this->assertSame('', $employeeRow[4 + 8]);
         $this->assertSame('', $employeeRow[4 + 11]);
+        $this->assertSame('2', $employeeRow[35]);
+        $this->assertSame('2 (AL)', $employeeRow[36]);
 
         $this->assertContains(['Ký hiệu loại phép'], $rows);
         $this->assertContains(['AL', 'Phép năm'], $rows);
+    }
+
+    public function test_export_shows_leave_days_with_code_and_skips_holidays(): void
+    {
+        Holiday::create(['name' => 'Ngày lễ', 'holiday_date' => '2026-03-12']);
+
+        $this->makeLeave($this->employee, '2026-03-12', '2026-03-14');
+
+        LeaveRequest::create([
+            'code' => LeaveRequest::nextCode(),
+            'user_id' => $this->employee->id,
+            'leave_type_id' => $this->leaveType->id,
+            'start_date' => '2026-03-17',
+            'end_date' => '2026-03-17',
+            'day_type' => 'afternoon',
+            'total_days' => 0.5,
+            'reason' => 'Nghỉ buổi chiều để giải quyết việc riêng.',
+            'status' => 'approved',
+            'current_step' => 1,
+            'total_steps' => 1,
+            'balance_deducted' => false,
+            'decided_at' => now(),
+        ]);
+
+        $rows = $this->csvRows(
+            $this->actingAs($this->hr)->get(route('calendar.export', ['month' => '2026-03']))
+        );
+
+        $employeeRow = $this->rowFor($rows, 'NV001');
+
+        $this->assertSame('', $employeeRow[4 + 11]);
+        $this->assertSame('1 (AL)', $employeeRow[4 + 12]);
+        $this->assertSame('0.5 (AL)', $employeeRow[4 + 13]);
+        $this->assertSame('0.5 (AL)', $employeeRow[4 + 16]);
+        $this->assertSame('2', $employeeRow[35]);
+        $this->assertSame('2 (AL)', $employeeRow[36]);
     }
 
     public function test_export_respects_scope_for_users_without_view_all(): void
