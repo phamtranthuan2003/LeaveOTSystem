@@ -134,7 +134,7 @@
         <div class="login-credit">
             <span class="login-credit-pill">
                 <span class="login-credit-icon"><svg class="icon"><use href="#i-check"></use></svg></span>
-                <span class="login-credit-text">Phần mềm chuyển đổi số mang tính ứng dụng cao được phát triển bởi <strong>phòng CNTT</strong> tự chủ nghiên cứu và triển khai.</span>
+                <span class="login-credit-text">Phần mềm chuyển đổi số mang tính ứng dụng cao được phát triển bởi <strong>Phòng CNTT</strong> tự chủ nghiên cứu và triển khai.</span>
             </span>
         </div>
     </section>
