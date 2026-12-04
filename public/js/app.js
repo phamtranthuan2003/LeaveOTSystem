@@ -64,10 +64,12 @@
 
         document.addEventListener("click", handleConfirmClick);
         document.addEventListener("submit", handleConfirmSubmit);
+        document.addEventListener("submit", handleLoadingSubmit);
         document.addEventListener("submit", handleSoftSubmit);
         document.addEventListener("click", handleSoftLinkClick);
         document.addEventListener("click", handleBackLinkClick);
         window.addEventListener("popstate", handlePopState);
+        window.addEventListener("pageshow", handlePageShow);
         window.addEventListener("beforeunload", saveSidebarScroll);
     }
 
@@ -393,6 +395,58 @@
         const form = e.target;
         if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-confirm")) return;
         if (!window.confirm(form.getAttribute("data-confirm"))) e.preventDefault();
+    }
+
+    /* ---------- Loading state on buttons ---------- */
+    function markLoading(el) {
+        if (!el || (el.tagName !== "BUTTON" && el.tagName !== "A")) return;
+        if (el.dataset.loading === "1") return;
+
+        el.dataset.loading = "1";
+        el.classList.add("is-loading");
+        el.setAttribute("aria-busy", "true");
+        if (!el.textContent.trim()) el.classList.add("is-loading-icon");
+
+        // Nút không điều hướng được (vd: submit bị chặn) thì tự trả về sau một lúc.
+        const settle = () => {
+            if (softBusy) {
+                window.setTimeout(settle, 5000);
+                return;
+            }
+            clearLoading(el);
+        };
+        window.setTimeout(settle, 20000);
+    }
+
+    function clearLoading(el) {
+        if (!el) return;
+        delete el.dataset.loading;
+        el.classList.remove("is-loading", "is-loading-icon");
+        el.removeAttribute("aria-busy");
+    }
+
+    function clearAllLoading() {
+        $$(".is-loading").forEach(clearLoading);
+    }
+
+    function handleLoadingSubmit(e) {
+        if (e.defaultPrevented) return;
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        const submitter = e.submitter;
+        if (submitter) {
+            markLoading(submitter);
+            return;
+        }
+
+        const fallback = form.querySelector('button[type="submit"], button:not([type])');
+        if (fallback) markLoading(fallback);
+    }
+
+    function handlePageShow(e) {
+        // Trang được khôi phục từ bfcache: bỏ trạng thái quay đã đóng băng từ lần trước.
+        if (e.persisted) clearAllLoading();
     }
 
     /* ---------- Leave working days ---------- */
@@ -931,6 +985,7 @@
         if (url.pathname !== location.pathname) return;
 
         e.preventDefault();
+        markLoading(link);
         softGet(url.href, { history: "push", scroll: "top" });
     }
 

@@ -472,6 +472,34 @@ ul { margin: 0; padding-left: 18px; }
 .btn-icon { width: 36px; min-height: 36px; padding: 0; border-radius: 10px; }
 .btn:disabled, .btn.disabled { opacity: .55; pointer-events: none; }
 
+/* Trạng thái đang tải: xoay vòng để người dùng biết thao tác đang xử lý. */
+.btn.is-loading { pointer-events: none; cursor: progress; }
+.btn.is-loading:not(:disabled) { opacity: .8; }
+.btn.is-loading::after {
+    content: "";
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: btn-spin .6s linear infinite;
+}
+.btn-sm.is-loading::after { width: 11px; height: 11px; }
+.btn.is-loading-icon { position: relative; }
+.btn.is-loading-icon > * { visibility: hidden; }
+.btn.is-loading-icon::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 15px;
+    height: 15px;
+    margin: -7.5px 0 0 -7.5px;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .btn.is-loading::after { animation-duration: 1.4s; }
+}
+
 /* ============ Badges / chips ============ */
 .badge {
     display: inline-flex;
@@ -1019,6 +1047,19 @@ ul { margin: 0; padding-left: 18px; }
 .page-link:hover { border-color: #bccceb; color: var(--blue-700); background: #f8faff; }
 .page-link.active { background: var(--blue-600); border-color: var(--blue-600); color: #fff; box-shadow: 0 5px 12px rgba(47, 107, 255, .28); }
 .page-link.disabled { opacity: .45; pointer-events: none; }
+.page-link.is-loading { position: relative; pointer-events: none; color: transparent; }
+.page-link.is-loading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(47, 107, 255, .3);
+    border-top-color: var(--blue-600);
+    animation: btn-spin .6s linear infinite;
+}
 .page-dots { color: var(--muted); padding: 0 3px; }
 .page-info { font-size: 11.5px; color: var(--muted); margin-right: auto; }
 
