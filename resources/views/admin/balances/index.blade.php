@@ -129,13 +129,13 @@
                     <a href="{{ route('admin.balances.export-csv', request()->only(['year', 'leave_type_id', 'department_id', 'q', 'fund_status', 'sort'])) }}"
                        class="btn btn-outline btn-sm">
                         <svg class="icon"><use href="#i-download"></use></svg>
-                        Xuất CSV
+                        Xuất Excel
                     </a>
                 @endcan
                 @can('balance.update')
                     <button type="button" class="btn btn-outline btn-sm" data-modal-open="#balance-import">
                         <svg class="icon"><use href="#i-file"></use></svg>
-                        Import CSV
+                        Import Excel
                     </button>
                 @endcan
             </div>
@@ -386,11 +386,11 @@
         @include('admin.partials.import-modal', [
             'modalId' => 'balance-import',
             'action' => route('admin.balances.import'),
-            'title' => 'Import quỹ phép từ CSV',
+            'title' => 'Import quỹ phép từ Excel',
             'subtitle' => 'Cập nhật ngày được hưởng và thâm niên phép năm cho từng nhân sự',
             'hidden' => ['year' => $year],
             'templateUrl' => route('admin.balances.import-template', ['year' => $year]),
-            'hint' => '<p>File mẫu liệt kê toàn bộ nhân sự kèm phòng ban, 2 cột cuối để trống: Được hưởng, Thâm niên. Chỉ cần điền <b>Được hưởng</b> (bắt buộc, chưa gồm thâm niên); bỏ trống Thâm niên = giữ nguyên. Dòng để trống Được hưởng sẽ được bỏ qua. Quỹ phép ghi vào năm đang xem (mặc định là kỳ phép tại thời điểm import).</p><p class="mt-8">Import luôn áp dụng cho phép năm; Đã dùng giữ nguyên (0 nếu chưa có). Chưa có tệp? Bấm <b>Tải file mẫu CSV</b>, hoặc <b>Xuất CSV</b> để lấy dữ liệu hiện tại.</p>',
+            'hint' => '<p>File mẫu liệt kê toàn bộ nhân sự kèm phòng ban, 2 cột cuối để trống: Được hưởng, Thâm niên. Chỉ cần điền <b>Được hưởng</b> (bắt buộc, chưa gồm thâm niên); bỏ trống Thâm niên = giữ nguyên. Dòng để trống Được hưởng sẽ được bỏ qua. Quỹ phép ghi vào năm đang xem (mặc định là kỳ phép tại thời điểm import).</p><p class="mt-8">Import luôn áp dụng cho phép năm; Đã dùng giữ nguyên (0 nếu chưa có). Chưa có tệp? Bấm <b>Tải file mẫu Excel</b>, hoặc <b>Xuất Excel</b> để lấy dữ liệu hiện tại.</p>',
         ])
     @endcan
 @endsection

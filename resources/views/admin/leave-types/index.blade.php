@@ -7,13 +7,13 @@
     @can('leavetype.view')
         <a href="{{ route('admin.leave-types.export') }}" class="btn btn-outline btn-sm">
             <svg class="icon"><use href="#i-download"></use></svg>
-            Xuất CSV
+            Xuất Excel
         </a>
     @endcan
     @can('leavetype.create')
         <button type="button" class="btn btn-outline btn-sm" data-modal-open="#leavetype-import">
             <svg class="icon"><use href="#i-file"></use></svg>
-            Import CSV
+            Import Excel
         </button>
     @endcan
 @endsection
@@ -219,10 +219,10 @@
         @include('admin.partials.import-modal', [
             'modalId' => 'leavetype-import',
             'action' => route('admin.leave-types.import'),
-            'title' => 'Import loại nghỉ từ CSV',
+            'title' => 'Import loại nghỉ từ Excel',
             'subtitle' => 'Thêm mới hoặc cập nhật loại nghỉ theo mã',
             'templateUrl' => route('admin.leave-types.import-template'),
-            'hint' => '<p>Cột bắt buộc: <b>Mã</b>, <b>Tên loại nghỉ</b>. Cột tuỳ chọn: Nhóm, Màu (#RRGGBB), Số ngày tối đa, Trừ quỹ, Yêu cầu tệp, Có lương, Mô tả, Trạng thái.</p><p class="mt-8">Số ngày tối đa là số ngày mỗi đơn với nhóm Nghỉ phép, là số đơn mỗi tháng với nhóm Đi muộn / về sớm và Quên chấm công (0 = không giới hạn). Dòng có mã đã tồn tại sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+            'hint' => '<p>Cột bắt buộc: <b>Mã</b>, <b>Tên loại nghỉ</b>. Cột tuỳ chọn: Nhóm, Màu (#RRGGBB), Số ngày tối đa, Trừ quỹ, Yêu cầu tệp, Có lương, Mô tả, Trạng thái.</p><p class="mt-8">Số ngày tối đa là số ngày mỗi đơn với nhóm Nghỉ phép, là số đơn mỗi tháng với nhóm Đi muộn / về sớm và Quên chấm công (0 = không giới hạn). Dòng có mã đã tồn tại sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu Excel</b> để lấy cấu trúc chuẩn.</p>',
         ])
     @endcan
 @endsection

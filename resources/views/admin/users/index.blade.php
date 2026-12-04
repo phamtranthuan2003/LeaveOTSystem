@@ -7,7 +7,7 @@
     @can('user.view')
         <a href="{{ route('admin.users.export', request()->only(['q', 'department_id', 'role_id', 'status'])) }}" class="btn btn-outline btn-sm">
             <svg class="icon"><use href="#i-download"></use></svg>
-            Xuất CSV
+            Xuất Excel
         </a>
     @endcan
     @can('user.update')

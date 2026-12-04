@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Services\AuditLogger;
 use App\Support\CsvFile;
+use App\Support\ExcelFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -68,38 +69,41 @@ class HolidayController extends Controller
             (string) ($holiday->description ?? ''),
         ]);
 
-        return CsvFile::download(
-            'ngay-le-'.now()->format('Ymd-His').'.csv',
+        return ExcelFile::export(
+            'ngay-le-'.now()->format('Ymd-His').'.xlsx',
+            'DANH SÁCH NGÀY LỄ',
             ['Ngày', 'Tên ngày lễ', 'Ghi chú'],
-            $rows
+            $rows,
+            'Ngày lễ'
         );
     }
 
     public function importTemplate(): StreamedResponse
     {
-        return CsvFile::download(
-            'mau-ngay-le.csv',
+        return ExcelFile::template(
+            'mau-ngay-le.xlsx',
             ['Ngày', 'Tên ngày lễ', 'Ghi chú'],
-            [['02/09/'.now()->year, 'Quốc khánh', 'Ghi chú ngày lễ']]
+            [['02/09/'.now()->year, 'Quốc khánh', 'Ghi chú ngày lễ']],
+            'Ngày lễ'
         );
     }
 
     public function importCsv(Request $request): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
         ], [
-            'file.required' => 'Vui lòng chọn tệp CSV ngày lễ.',
-            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.required' => 'Vui lòng chọn tệp Excel ngày lễ.',
+            'file.mimes' => 'Tệp phải ở định dạng Excel (.xlsx, .xls) hoặc CSV.',
             'file.max' => 'Tệp tối đa 10MB.',
         ]);
 
         try {
-            $rows = CsvFile::read($request->file('file'));
+            $rows = ExcelFile::read($request->file('file'));
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+            return back()->with('error', 'Không đọc được tệp. Vui lòng dùng tệp Excel (.xlsx) hoặc CSV UTF-8 và thử lại.');
         }
 
         $headerIndex = null;
@@ -122,7 +126,7 @@ class HolidayController extends Controller
         ]);
 
         if (array_diff(['date', 'name'], array_keys($columns))) {
-            return back()->with('error', 'Tệp thiếu cột bắt buộc: Ngày, Tên ngày lễ. Hãy xuất CSV từ hệ thống để lấy đúng mẫu.');
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Ngày, Tên ngày lễ. Hãy xuất Excel từ hệ thống để lấy đúng mẫu.');
         }
 
         $hasDescription = array_key_exists('description', $columns);

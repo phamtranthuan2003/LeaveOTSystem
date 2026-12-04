@@ -6,7 +6,7 @@
 @section('actions')
     <a href="{{ route('admin.departments.export') }}" class="btn btn-outline btn-sm">
         <svg class="icon"><use href="#i-download"></use></svg>
-        Xuất CSV
+        Xuất Excel
     </a>
     @can('department.create')
         <a href="{{ route('admin.departments.create', current_filters(['q', 'status'])) }}" class="btn btn-primary btn-sm">

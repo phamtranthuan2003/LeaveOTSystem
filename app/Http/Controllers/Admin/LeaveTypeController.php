@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LeaveType;
 use App\Services\AuditLogger;
 use App\Support\CsvFile;
+use App\Support\ExcelFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -82,40 +83,43 @@ class LeaveTypeController extends Controller
             $type->active ? 'Đang dùng' : 'Ngưng',
         ]);
 
-        return CsvFile::download(
-            'loai-nghi-'.now()->format('Ymd-His').'.csv',
+        return ExcelFile::export(
+            'loai-nghi-'.now()->format('Ymd-His').'.xlsx',
+            'DANH MỤC LOẠI NGHỈ PHÉP',
             ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
-            $rows
+            $rows,
+            'Loại nghỉ'
         );
     }
 
     public function importTemplate(): StreamedResponse
     {
-        return CsvFile::download(
-            'mau-loai-nghi.csv',
+        return ExcelFile::template(
+            'mau-loai-nghi.xlsx',
             ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             [[
                 'BL', 'Nghỉ bù', 'Nghỉ phép', '#123456', 2, 'Có', 'Không', 'Có', 'Mô tả loại nghỉ', 'Đang dùng',
-            ]]
+            ]],
+            'Loại nghỉ'
         );
     }
 
     public function importCsv(Request $request): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
         ], [
-            'file.required' => 'Vui lòng chọn tệp CSV loại nghỉ.',
-            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.required' => 'Vui lòng chọn tệp Excel loại nghỉ.',
+            'file.mimes' => 'Tệp phải ở định dạng Excel (.xlsx, .xls) hoặc CSV.',
             'file.max' => 'Tệp tối đa 10MB.',
         ]);
 
         try {
-            $rows = CsvFile::read($request->file('file'));
+            $rows = ExcelFile::read($request->file('file'));
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+            return back()->with('error', 'Không đọc được tệp. Vui lòng dùng tệp Excel (.xlsx) hoặc CSV UTF-8 và thử lại.');
         }
 
         $headerIndex = null;
@@ -145,7 +149,7 @@ class LeaveTypeController extends Controller
         ]);
 
         if (array_diff(['code', 'name'], array_keys($columns))) {
-            return back()->with('error', 'Tệp thiếu cột bắt buộc: Mã, Tên loại nghỉ. Hãy xuất CSV từ hệ thống để lấy đúng mẫu.');
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Mã, Tên loại nghỉ. Hãy xuất Excel từ hệ thống để lấy đúng mẫu.');
         }
 
         $has = fn (string $field): bool => array_key_exists($field, $columns);

@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Services\AuditLogger;
 use App\Support\CsvFile;
+use App\Support\ExcelFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -133,38 +134,41 @@ class RoleController extends Controller
             $role->slug === 'admin' ? 'toàn quyền' : $role->permissions->pluck('slug')->sort()->implode(';'),
         ]);
 
-        return CsvFile::download(
-            'vai-tro-quyen-'.now()->format('Ymd-His').'.csv',
+        return ExcelFile::export(
+            'vai-tro-quyen-'.now()->format('Ymd-His').'.xlsx',
+            'DANH SÁCH VAI TRÒ & PHÂN QUYỀN',
             ['Vai trò', 'Mã vai trò', 'Mô tả', 'Số tài khoản', 'Quyền (phân tách bằng dấu ;)'],
-            $rows
+            $rows,
+            'Vai trò'
         );
     }
 
     public function importTemplate(): StreamedResponse
     {
-        return CsvFile::download(
-            'mau-vai-tro-quyen.csv',
+        return ExcelFile::template(
+            'mau-vai-tro-quyen.xlsx',
             ['Vai trò', 'Mã vai trò', 'Mô tả', 'Quyền (phân tách bằng dấu ;)'],
-            [['Trưởng ca', 'truong-ca', 'Điều hành ca làm việc', 'leave.view.own;balance.view.own']]
+            [['Trưởng ca', 'truong-ca', 'Điều hành ca làm việc', 'leave.view.own;balance.view.own']],
+            'Vai trò'
         );
     }
 
     public function importCsv(Request $request): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
         ], [
-            'file.required' => 'Vui lòng chọn tệp CSV vai trò.',
-            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.required' => 'Vui lòng chọn tệp Excel vai trò.',
+            'file.mimes' => 'Tệp phải ở định dạng Excel (.xlsx, .xls) hoặc CSV.',
             'file.max' => 'Tệp tối đa 10MB.',
         ]);
 
         try {
-            $rows = CsvFile::read($request->file('file'));
+            $rows = ExcelFile::read($request->file('file'));
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+            return back()->with('error', 'Không đọc được tệp. Vui lòng dùng tệp Excel (.xlsx) hoặc CSV UTF-8 và thử lại.');
         }
 
         $headerIndex = null;
@@ -188,7 +192,7 @@ class RoleController extends Controller
         ]);
 
         if (! array_key_exists('role', $columns) && ! array_key_exists('slug', $columns)) {
-            return back()->with('error', 'Tệp thiếu cột bắt buộc: Vai trò hoặc Mã vai trò. Hãy xuất CSV từ hệ thống để lấy đúng mẫu.');
+            return back()->with('error', 'Tệp thiếu cột bắt buộc: Vai trò hoặc Mã vai trò. Hãy xuất Excel từ hệ thống để lấy đúng mẫu.');
         }
 
         $has = fn (string $field): bool => array_key_exists($field, $columns);

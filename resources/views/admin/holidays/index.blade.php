@@ -7,13 +7,13 @@
     @can('holiday.view')
         <a href="{{ route('admin.holidays.export') }}" class="btn btn-outline btn-sm">
             <svg class="icon"><use href="#i-download"></use></svg>
-            Xuất CSV
+            Xuất Excel
         </a>
     @endcan
     @can('holiday.create')
         <button type="button" class="btn btn-outline btn-sm" data-modal-open="#holiday-import">
             <svg class="icon"><use href="#i-file"></use></svg>
-            Import CSV
+            Import Excel
         </button>
     @endcan
 @endsection
@@ -154,10 +154,10 @@
         @include('admin.partials.import-modal', [
             'modalId' => 'holiday-import',
             'action' => route('admin.holidays.import'),
-            'title' => 'Import ngày lễ từ CSV',
+            'title' => 'Import ngày lễ từ Excel',
             'subtitle' => 'Thêm mới hoặc cập nhật ngày lễ theo ngày',
             'templateUrl' => route('admin.holidays.import-template'),
-            'hint' => '<p>Cột bắt buộc: <b>Ngày</b> (dd/mm/yyyy), <b>Tên ngày lễ</b>. Cột tuỳ chọn: Ghi chú.</p><p class="mt-8">Ngày đã khai báo sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu CSV</b> để lấy cấu trúc chuẩn.</p>',
+            'hint' => '<p>Cột bắt buộc: <b>Ngày</b> (dd/mm/yyyy), <b>Tên ngày lễ</b>. Cột tuỳ chọn: Ghi chú.</p><p class="mt-8">Ngày đã khai báo sẽ được cập nhật. Chưa có tệp? Bấm <b>Tải file mẫu Excel</b> để lấy cấu trúc chuẩn.</p>',
         ])
     @endcan
 @endsection

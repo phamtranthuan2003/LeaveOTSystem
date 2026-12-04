@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\BalanceService;
 use App\Support\CsvFile;
+use App\Support\ExcelFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -258,10 +259,11 @@ class BalanceController extends Controller
                 '',
             ]);
 
-        return CsvFile::download(
-            'mau-import-quy-phep-'.$year.'.csv',
+        return ExcelFile::template(
+            'mau-import-quy-phep-'.$year.'.xlsx',
             ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
-            $rows
+            $rows,
+            'Quỹ phép'
         );
     }
 
@@ -295,29 +297,31 @@ class BalanceController extends Controller
             ];
         });
 
-        return CsvFile::download(
-            'quy-phep-'.$year.'-'.Str::slug($selectedType?->name ?? 'tat-ca').'.csv',
+        return ExcelFile::export(
+            'quy-phep-'.$year.'-'.Str::slug($selectedType?->name ?? 'tat-ca').'.xlsx',
+            'QUỸ PHÉP NĂM '.$year,
             ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
-            $rows
+            $rows,
+            'Quỹ phép'
         );
     }
 
     public function importCsv(Request $request): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
         ], [
-            'file.required' => 'Vui lòng chọn tệp CSV quỹ phép.',
-            'file.mimes' => 'Tệp phải ở định dạng CSV.',
+            'file.required' => 'Vui lòng chọn tệp Excel quỹ phép.',
+            'file.mimes' => 'Tệp phải ở định dạng Excel (.xlsx, .xls) hoặc CSV.',
             'file.max' => 'Tệp tối đa 10MB.',
         ]);
 
         try {
-            $rows = CsvFile::read($request->file('file'));
+            $rows = ExcelFile::read($request->file('file'));
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Không đọc được tệp CSV. Vui lòng lưu tệp dạng CSV UTF-8 và thử lại.');
+            return back()->with('error', 'Không đọc được tệp. Vui lòng dùng tệp Excel (.xlsx) hoặc CSV UTF-8 và thử lại.');
         }
 
         $headerIndex = null;

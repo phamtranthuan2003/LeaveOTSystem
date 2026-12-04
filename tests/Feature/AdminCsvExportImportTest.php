@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx as XlsxReader;
 use Tests\TestCase;
 
 class AdminCsvExportImportTest extends TestCase
@@ -89,13 +90,13 @@ class AdminCsvExportImportTest extends TestCase
         ]));
 
         $response->assertOk();
-        $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
 
-        $rows = $this->csvRows($response->streamedContent());
+        $rows = $this->sheetRows($response->streamedContent());
 
         $this->assertSame(
             ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
-            $rows[0]
+            $rows[1]
         );
 
         $employeeRow = $this->findRow($rows, 'EVG-0001');
@@ -127,14 +128,14 @@ class AdminCsvExportImportTest extends TestCase
             ]);
         }
 
-        $rows = $this->csvRows($this->actingAs($this->admin)
+        $rows = $this->sheetRows($this->actingAs($this->admin)
             ->get(route('admin.balances.export-csv', [
                 'year' => $year,
                 'leave_type_id' => $this->annual->id,
             ]))
             ->streamedContent());
 
-        $codes = array_column(array_slice($rows, 1), 0);
+        $codes = array_column(array_slice($rows, 2), 0);
 
         $this->assertContains('EVG-0001', $codes);
         $this->assertNotContains('EVG-HR1', $codes);
@@ -175,10 +176,10 @@ class AdminCsvExportImportTest extends TestCase
         $export = $this->actingAs($this->admin)->get(route('admin.leave-types.export'));
         $export->assertOk();
 
-        $rows = $this->csvRows($export->streamedContent());
+        $rows = $this->sheetRows($export->streamedContent());
         $this->assertSame(
             ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
-            $rows[0]
+            $rows[1]
         );
         $this->assertSame(['AL', 'Phép năm', 'Nghỉ phép', '#2f6bff', '12', 'Có', 'Không', 'Có', '', 'Đang dùng'], $this->findRow($rows, 'AL'));
 
@@ -222,9 +223,9 @@ class AdminCsvExportImportTest extends TestCase
         $export = $this->actingAs($this->admin)->get(route('admin.holidays.export'));
         $export->assertOk();
 
-        $rows = $this->csvRows($export->streamedContent());
-        $this->assertSame(['Ngày', 'Tên ngày lễ', 'Ghi chú'], $rows[0]);
-        $this->assertSame(['02/09/2026', 'Quốc khánh', 'Cũ'], $rows[1]);
+        $rows = $this->sheetRows($export->streamedContent());
+        $this->assertSame(['Ngày', 'Tên ngày lễ', 'Ghi chú'], $rows[1]);
+        $this->assertSame(['02/09/2026', 'Quốc khánh', 'Cũ'], $rows[2]);
 
         $csv = implode("\n", [
             'Ngày,Tên ngày lễ,Ghi chú',
@@ -259,8 +260,8 @@ class AdminCsvExportImportTest extends TestCase
         $export = $this->actingAs($this->admin)->get(route('admin.roles.export'));
         $export->assertOk();
 
-        $rows = $this->csvRows($export->streamedContent());
-        $this->assertSame(['Vai trò', 'Mã vai trò', 'Mô tả', 'Số tài khoản', 'Quyền (phân tách bằng dấu ;)'], $rows[0]);
+        $rows = $this->sheetRows($export->streamedContent());
+        $this->assertSame(['Vai trò', 'Mã vai trò', 'Mô tả', 'Số tài khoản', 'Quyền (phân tách bằng dấu ;)'], $rows[1]);
         $hrRow = $this->findRow($rows, 'Nhân sự');
         $this->assertSame('balance.view.own', $hrRow[4]);
         $this->assertSame('toàn quyền', $this->findRow($rows, 'Quản trị hệ thống')[4]);
@@ -305,10 +306,10 @@ class AdminCsvExportImportTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.balances.import-template', ['year' => $year]));
 
         $response->assertOk();
-        $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
         $this->assertStringContainsString('mau-import-quy-phep-'.$year, $response->headers->get('Content-Disposition'));
 
-        $rows = $this->csvRows($response->streamedContent());
+        $rows = $this->sheetRows($response->streamedContent());
         $this->assertSame(
             ['Mã nhân viên', 'Họ tên', 'Phòng ban', 'Được hưởng', 'Thâm niên'],
             $rows[0]
@@ -337,7 +338,7 @@ class AdminCsvExportImportTest extends TestCase
 
         $this->actingAs($this->admin)->post(route('admin.balances.import'), [
             'year' => $year,
-            'file' => $this->upload(ltrim($template, "\xEF\xBB\xBF"), 'mau.csv'),
+            'file' => $this->upload($template, 'mau-quy-phep.xlsx'),
         ])->assertRedirect()->assertSessionMissing('import_errors');
 
         $this->assertSame(1, LeaveBalance::count());
@@ -366,7 +367,7 @@ class AdminCsvExportImportTest extends TestCase
     public function test_leave_type_holiday_and_role_templates_download_and_import_cleanly(): void
     {
         $leaveTypes = $this->actingAs($this->admin)->get(route('admin.leave-types.import-template'))->streamedContent();
-        $rows = $this->csvRows($leaveTypes);
+        $rows = $this->sheetRows($leaveTypes);
         $this->assertSame(
             ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             $rows[0]
@@ -374,29 +375,29 @@ class AdminCsvExportImportTest extends TestCase
         $this->assertSame('BL', $rows[1][0]);
 
         $this->actingAs($this->admin)->post(route('admin.leave-types.import'), [
-            'file' => $this->upload(ltrim($leaveTypes, "\xEF\xBB\xBF"), 'mau-loai-nghi.csv'),
+            'file' => $this->upload($leaveTypes, 'mau-loai-nghi.xlsx'),
         ])->assertRedirect()->assertSessionMissing('import_errors');
 
         $this->assertDatabaseHas('leave_types', ['code' => 'BL', 'name' => 'Nghỉ bù', 'default_days' => 2]);
 
         $holidays = $this->actingAs($this->admin)->get(route('admin.holidays.import-template'))->streamedContent();
-        $rows = $this->csvRows($holidays);
+        $rows = $this->sheetRows($holidays);
         $this->assertSame(['Ngày', 'Tên ngày lễ', 'Ghi chú'], $rows[0]);
         $this->assertSame('02/09/'.now()->year, $rows[1][0]);
 
         $this->actingAs($this->admin)->post(route('admin.holidays.import'), [
-            'file' => $this->upload(ltrim($holidays, "\xEF\xBB\xBF"), 'mau-ngay-le.csv'),
+            'file' => $this->upload($holidays, 'mau-ngay-le.xlsx'),
         ])->assertRedirect()->assertSessionMissing('import_errors');
 
         $this->assertSame(1, Holiday::count());
 
         $roles = $this->actingAs($this->admin)->get(route('admin.roles.import-template'))->streamedContent();
-        $rows = $this->csvRows($roles);
+        $rows = $this->sheetRows($roles);
         $this->assertSame(['Vai trò', 'Mã vai trò', 'Mô tả', 'Quyền (phân tách bằng dấu ;)'], $rows[0]);
         $this->assertSame('truong-ca', $rows[1][1]);
 
         $this->actingAs($this->admin)->post(route('admin.roles.import'), [
-            'file' => $this->upload(ltrim($roles, "\xEF\xBB\xBF"), 'mau-vai-tro.csv'),
+            'file' => $this->upload($roles, 'mau-vai-tro.xlsx'),
         ])->assertRedirect()->assertSessionMissing('import_errors');
 
         $created = Role::where('slug', 'truong-ca')->firstOrFail();
@@ -422,12 +423,18 @@ class AdminCsvExportImportTest extends TestCase
     /**
      * @return array<int, array<int, string>>
      */
-    private function csvRows(string $content): array
+    private function sheetRows(string $content): array
     {
-        $content = ltrim($content, "\xEF\xBB\xBF");
-        $lines = preg_split('/\r\n|\n|\r/', trim($content)) ?: [];
+        $path = tempnam(sys_get_temp_dir(), 'sheet').'.xlsx';
+        file_put_contents($path, $content);
 
-        return array_values(array_map(fn (string $line) => str_getcsv($line, ',', '"', ''), $lines));
+        $rows = (new XlsxReader)->load($path)->getSheet(0)->toArray();
+        @unlink($path);
+
+        return array_values(array_map(
+            fn (array $row) => array_map(fn ($cell) => $cell === null ? '' : (string) $cell, $row),
+            $rows
+        ));
     }
 
     /**
@@ -436,12 +443,12 @@ class AdminCsvExportImportTest extends TestCase
      */
     private function findRow(array $rows, string $needle): array
     {
-        foreach (array_slice($rows, 1) as $row) {
+        foreach ($rows as $row) {
             if (in_array($needle, $row, true)) {
                 return $row;
             }
         }
 
-        $this->fail("Không tìm thấy dòng chứa \"{$needle}\" trong tệp CSV.");
+        $this->fail("Không tìm thấy dòng chứa \"{$needle}\" trong tệp Excel.");
     }
 }

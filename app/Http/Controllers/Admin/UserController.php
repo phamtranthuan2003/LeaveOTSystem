@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\BalanceService;
+use App\Support\ExcelFile;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -63,34 +64,27 @@ class UserController extends Controller
             ->orderBy('name')
             ->get();
 
-        $filename = 'nhan-su-'.now()->format('Ymd-His').'.csv';
+        $rows = $users->map(fn (User $user) => [
+            $user->employee_code,
+            $user->name,
+            $user->email,
+            $user->phone,
+            $user->role?->name,
+            $user->department?->name,
+            $user->manager?->name,
+            $user->position,
+            $user->join_date?->format('d/m/Y'),
+            $user->status === 'active' ? 'Đang hoạt động' : 'Đã khoá',
+        ]);
 
-        return response()->streamDownload(function () use ($users) {
-            $handle = fopen('php://output', 'w');
-
-            fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, [
-                'Mã nhân viên', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò',
-                'Phòng ban', 'Quản lý trực tiếp', 'Chức danh', 'Ngày vào làm', 'Trạng thái',
-            ]);
-
-            foreach ($users as $user) {
-                fputcsv($handle, [
-                    $this->csvCell($user->employee_code),
-                    $this->csvCell($user->name),
-                    $this->csvCell($user->email),
-                    $this->csvCell($user->phone),
-                    $this->csvCell($user->role?->name),
-                    $this->csvCell($user->department?->name),
-                    $this->csvCell($user->manager?->name),
-                    $this->csvCell($user->position),
-                    $user->join_date?->format('d/m/Y'),
-                    $user->status === 'active' ? 'Đang hoạt động' : 'Đã khoá',
-                ]);
-            }
-
-            fclose($handle);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return ExcelFile::export(
+            'nhan-su-'.now()->format('Ymd-His').'.xlsx',
+            'DANH SÁCH NHÂN SỰ',
+            ['Mã nhân viên', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò',
+                'Phòng ban', 'Quản lý trực tiếp', 'Chức danh', 'Ngày vào làm', 'Trạng thái'],
+            $rows,
+            'Nhân sự'
+        );
     }
 
     protected function staffScope(User $actor): Builder
@@ -119,17 +113,6 @@ class UserController extends Controller
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->integer('department_id')))
             ->when($request->filled('role_id'), fn ($q) => $q->where('role_id', $request->integer('role_id')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')));
-    }
-
-    protected function csvCell(?string $value): string
-    {
-        $value = (string) $value;
-
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-            return "'".$value;
-        }
-
-        return $value;
     }
 
     public function create(Request $request): View
@@ -399,7 +382,7 @@ class UserController extends Controller
 
         $lastColumn = 'G';
         $sheet->getStyle('A1:'.$lastColumn.'1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A1:'.$lastColumn.'1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0A2759');
+        $sheet->getStyle('A1:'.$lastColumn.'1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1F3864');
         $sheet->getStyle('A2:'.$lastColumn.'2')->getFont()->setItalic(true)->getColor()->setARGB('FF8A98B3');
 
         foreach (range('A', $lastColumn) as $column) {
@@ -516,7 +499,7 @@ class UserController extends Controller
         }
 
         $sheet->getStyle('A1:B1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0A2759');
+        $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1F3864');
         $sheet->getColumnDimension('A')->setWidth(42);
         $sheet->getColumnDimension('B')->setWidth(42);
         $sheet->freezePane('A2');

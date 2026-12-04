@@ -34,13 +34,13 @@
                 @endif
 
                 <div class="field">
-                    <label for="{{ $modalId }}-file">Tệp CSV <span class="req">*</span></label>
-                    <input id="{{ $modalId }}-file" name="file" type="file" class="input" accept=".csv,.txt" required>
+                    <label for="{{ $modalId }}-file">Tệp Excel hoặc CSV <span class="req">*</span></label>
+                    <input id="{{ $modalId }}-file" name="file" type="file" class="input" accept=".xlsx,.xls,.csv,.txt" required>
                     @error('file')<span class="error-text">{{ $message }}</span>@enderror
                     @if (! empty($templateUrl))
                         <a href="{{ $templateUrl }}" class="btn btn-ghost btn-sm mt-8" style="align-self: flex-start">
                             <svg class="icon"><use href="#i-download"></use></svg>
-                            Tải file mẫu CSV
+                            Tải file mẫu Excel
                         </a>
                     @endif
                 </div>
