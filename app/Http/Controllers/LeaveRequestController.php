@@ -309,8 +309,7 @@ class LeaveRequestController extends Controller
             $rules['start_date'] = $startRules;
             $rules['end_date'] = ['required', 'date', 'after_or_equal:start_date'];
             $rules['destination'] = ['required', 'string', 'max:150'];
-            $rules['start_time'] = ['nullable', 'date_format:H:i'];
-            $rules['end_time'] = ['nullable', 'date_format:H:i'];
+            $rules['day_type'] = ['nullable', 'in:full,morning,afternoon,quarter,quarter_morning,quarter_afternoon'];
         } elseif ($category === LeaveType::CATEGORY_FORGOT_ATTENDANCE) {
             $forgotStart = ['required', 'date', 'before_or_equal:today'];
             if (! $isUpdate) {
@@ -323,7 +322,7 @@ class LeaveRequestController extends Controller
         } else {
             $rules['start_date'] = $startRules;
             $rules['end_date'] = ['required', 'date', 'after_or_equal:start_date'];
-            $rules['day_type'] = ['required', 'in:full,morning,afternoon'];
+            $rules['day_type'] = ['required', 'in:full,morning,afternoon,quarter,quarter_morning,quarter_afternoon'];
         }
 
         $data = $request->validate($rules, $this->requestValidationMessages());
@@ -378,18 +377,13 @@ class LeaveRequestController extends Controller
         if ($category === LeaveType::CATEGORY_BUSINESS_TRIP) {
             $start = Carbon::parse($data['start_date'])->startOfDay();
             $end = Carbon::parse($data['end_date'])->startOfDay();
-            $startTime = $data['start_time'] ?? null;
-            $endTime = $data['end_time'] ?? null;
+            $dayType = $data['day_type'] ?? 'full';
 
-            if (($startTime === null) xor ($endTime === null)) {
-                throw ValidationException::withMessages(['end_time' => 'Vui lòng nhập cả giờ bắt đầu và kết thúc, hoặc bỏ trống cả hai.']);
+            if ($dayType !== 'full' && $start->toDateString() !== $end->toDateString()) {
+                throw ValidationException::withMessages(['day_type' => 'Công tác nửa ngày hoặc nửa buổi chỉ áp dụng cho đơn trong cùng một ngày.']);
             }
 
-            if ($startTime !== null && $endTime <= $startTime) {
-                throw ValidationException::withMessages(['end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.']);
-            }
-
-            $totalDays = $calculator->workingDays($start, $end, 'full');
+            $totalDays = $calculator->workingDays($start, $end, $dayType);
 
             if ($totalDays <= 0) {
                 throw ValidationException::withMessages(['start_date' => 'Khoảng thời gian đã chọn không có ngày làm việc.']);
@@ -404,10 +398,8 @@ class LeaveRequestController extends Controller
             return array_merge($base, [
                 'start_date' => $start->toDateString(),
                 'end_date' => $end->toDateString(),
-                'day_type' => 'full',
+                'day_type' => $dayType,
                 'total_days' => $totalDays,
-                'start_time' => $startTime,
-                'end_time' => $endTime,
                 'destination' => $data['destination'],
             ]);
         }
@@ -456,7 +448,7 @@ class LeaveRequestController extends Controller
         }
 
         if ($data['day_type'] !== 'full' && $data['start_date'] !== $data['end_date']) {
-            throw ValidationException::withMessages(['day_type' => 'Nghỉ nửa ngày chỉ áp dụng cho đơn trong cùng một ngày.']);
+            throw ValidationException::withMessages(['day_type' => 'Nghỉ nửa ngày hoặc nửa buổi chỉ áp dụng cho đơn trong cùng một ngày.']);
         }
 
         $start = Carbon::parse($data['start_date'])->startOfDay();

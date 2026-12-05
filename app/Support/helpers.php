@@ -141,9 +141,12 @@ if (!function_exists('working_day_label')) {
     function working_day_label(string $dayType): string
     {
         return match ($dayType) {
-            'morning'   => 'Buổi sáng',
-            'afternoon' => 'Buổi chiều',
-            default     => 'Cả ngày',
+            'morning'           => 'Buổi sáng',
+            'afternoon'         => 'Buổi chiều',
+            'quarter_morning'   => 'Nửa buổi sáng',
+            'quarter_afternoon' => 'Nửa buổi chiều',
+            'quarter'           => 'Nửa buổi (0,25)',
+            default             => 'Cả ngày',
         };
     }
 }
@@ -168,7 +171,7 @@ if (!function_exists('days_label')) {
             return number_format($d, 0) . ' ngày';
         }
 
-        return rtrim(rtrim(number_format($d, 1, ',', '.'), '0'), ',') . ' ngày';
+        return rtrim(rtrim(number_format($d, 2, ',', '.'), '0'), ',') . ' ngày';
     }
 }
 

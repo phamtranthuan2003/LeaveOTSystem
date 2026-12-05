@@ -143,7 +143,7 @@
                         </div>
 
                         <div class="field span-2" id="field-day-type">
-                            <label>Hình thức nghỉ <span class="req">*</span></label>
+                            <label><span id="day-type-label">Hình thức nghỉ</span> <span class="req">*</span></label>
                             <div class="inline-options">
                                 <label class="checkbox-row">
                                     <input type="radio" name="day_type" value="full" id="leave-day-type" @checked(old('day_type', $leave->day_type ?? 'full') === 'full')>
@@ -157,8 +157,16 @@
                                     <input type="radio" name="day_type" value="afternoon" @checked(old('day_type', $leave->day_type ?? null) === 'afternoon')>
                                     Buổi chiều (0,5 ngày)
                                 </label>
+                                <label class="checkbox-row">
+                                    <input type="radio" name="day_type" value="quarter_morning" @checked(old('day_type', $leave->day_type ?? null) === 'quarter_morning')>
+                                    Nửa buổi sáng (0,25 ngày)
+                                </label>
+                                <label class="checkbox-row">
+                                    <input type="radio" name="day_type" value="quarter_afternoon" @checked(old('day_type', $leave->day_type ?? null) === 'quarter_afternoon')>
+                                    Nửa buổi chiều (0,25 ngày)
+                                </label>
                             </div>
-                            <span class="help" id="leave-day-hint">Chọn ngày để tính số ngày nghỉ</span>
+                            <span class="help" id="leave-day-hint">Chọn ngày để tính thời lượng</span>
                             @error('day_type')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
 
@@ -347,6 +355,7 @@
             var endTimeLabel = document.getElementById('end-time-label');
             var reasonLabel = document.getElementById('reason-label');
             var startDateHelp = document.getElementById('start-date-help');
+            var dayTypeLabel = document.getElementById('day-type-label');
 
             var fields = {
                 endDate: document.getElementById('field-end-date'),
@@ -432,7 +441,7 @@
                 var side = inputs.attendanceSide ? inputs.attendanceSide.value : 'in';
 
                 show(fields.endDate, !isSingleDay);
-                show(fields.dayType, isLeave);
+                show(fields.dayType, isLeave || isTrip);
                 show(fields.totalDays, isLeave || isTrip);
                 show(fields.destination, isTrip);
                 show(fields.attendanceSide, isForgot);
@@ -440,6 +449,10 @@
                 show(fields.startTime, isLateEarly || (isForgot && side !== 'out'));
                 show(fields.endTime, isLateEarly || (isForgot && side !== 'in'));
                 show(fields.handover, isLeave || isTrip);
+
+                if (dayTypeLabel) {
+                    dayTypeLabel.textContent = isTrip ? 'Hình thức công tác' : 'Hình thức nghỉ';
+                }
 
                 if (fields.handover && !isLeave && !isTrip && inputs.handover) {
                     if (inputs.handover.value) {
@@ -534,7 +547,7 @@
                     typeHelp.textContent = isLateEarly
                         ? 'Khai báo khung giờ đi muộn / về sớm trong một ngày. ' + (maxDays > 0 ? 'Tối đa ' + fmt(maxDays) + ' đơn mỗi tháng, không trừ quỹ phép.' : 'Không giới hạn số đơn mỗi tháng.')
                         : (isTrip
-                            ? 'Chọn khoảng ngày công tác và nơi đến. Đơn không trừ quỹ phép.'
+                            ? 'Chọn khoảng ngày công tác và nơi đến. Công tác trong một ngày có thể chọn cả ngày, nửa ngày hoặc nửa buổi. Đơn không trừ quỹ phép.'
                             : (isForgot
                                 ? 'Chọn ngày bị quên chấm công (trong 30 ngày gần nhất) và giờ thực tế.'
                                 : 'Đơn sẽ được tính theo ngày làm việc: T2–T6 cả ngày, T7 buổi sáng (0,5 ngày), trừ Chủ nhật và ngày lễ.'));

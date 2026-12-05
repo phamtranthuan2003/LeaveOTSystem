@@ -50,7 +50,9 @@
         @elseif ($emailCategory === 'business_trip')
             <tr>
                 <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Số ngày công tác</td>
-                <td style="padding: 10px 14px; font-size: 14px;">{{ days_label($requestable->total_days) }}</td>
+                <td style="padding: 10px 14px; font-size: 14px;">
+                    {{ days_label($requestable->total_days) }} ({{ working_day_label($requestable->day_type) }})
+                </td>
             </tr>
             <tr>
                 <td style="padding: 10px 14px; background: #f7f9fd; color: #6b7280; font-size: 13px;">Nơi công tác</td>

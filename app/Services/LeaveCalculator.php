@@ -23,9 +23,22 @@ class LeaveCalculator
             $cursor->addDay();
         }
 
-        if ($start->isSameDay($end) && in_array($dayType, ['morning', 'afternoon'], true)) {
+        if ($start->isSameDay($end) && in_array($dayType, ['morning', 'afternoon', 'quarter', 'quarter_morning', 'quarter_afternoon'], true)) {
             if ($count <= 0) {
                 return 0.0;
+            }
+
+            if ($dayType === 'quarter') {
+                return 0.25;
+            }
+
+            if ($dayType === 'quarter_morning') {
+                return 0.25;
+            }
+
+            if ($dayType === 'quarter_afternoon') {
+                // Thứ 7 chỉ làm buổi sáng nên nửa buổi chiều không tính.
+                return $start->isSaturday() ? 0.0 : 0.25;
             }
 
             // Thứ 7 chỉ làm buổi sáng nên nghỉ buổi chiều không trừ quỹ.

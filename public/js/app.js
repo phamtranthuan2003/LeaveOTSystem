@@ -489,7 +489,7 @@
             const s = parseDate(start.value);
             if (!s) {
                 output.value = "";
-                if (hint) hint.textContent = "Chọn ngày để tính số ngày nghỉ";
+                if (hint) hint.textContent = "Chọn ngày để tính thời lượng";
                 return;
             }
             let e = parseDate(end.value);
@@ -499,10 +499,11 @@
                 end.value = start.value;
                 e = s;
             }
-            const half = getDayType() !== "full";
+            const dayTypeValue = getDayType();
+            const half = dayTypeValue !== "full";
             if (half && start.value !== end.value) {
                 if (hint) {
-                    hint.textContent = "Nghỉ nửa ngày chỉ áp dụng trong cùng một ngày";
+                    hint.textContent = "Nửa ngày hoặc nửa buổi chỉ áp dụng trong cùng một ngày";
                     hint.style.color = "#d83b4b";
                 }
                 output.value = "";
@@ -514,8 +515,10 @@
                 const day = s.getDay();
                 if (day === 0 || holidaySet.has(key)) {
                     days = 0;
+                } else if (dayTypeValue === "quarter_morning" || dayTypeValue === "quarter_afternoon" || dayTypeValue === "quarter") {
+                    days = day === 6 && dayTypeValue === "quarter_afternoon" ? 0 : 0.25;
                 } else if (day === 6) {
-                    days = getDayType() === "morning" ? 0.5 : 0;
+                    days = dayTypeValue === "morning" ? 0.5 : 0;
                 } else {
                     days = 0.5;
                 }
@@ -531,7 +534,7 @@
             output.value = days;
             if (hint) {
                 hint.style.color = "";
-                const saturdayAfternoon = half && s.getDay() === 6 && getDayType() === "afternoon"
+                const saturdayAfternoon = half && s.getDay() === 6 && (getDayType() === "afternoon" || getDayType() === "quarter_afternoon")
                     && days === 0 && !holidaySet.has(s.getFullYear() + "-" + String(s.getMonth() + 1).padStart(2, "0") + "-" + String(s.getDate()).padStart(2, "0"));
                 hint.textContent = saturdayAfternoon
                     ? "Thứ 7 chỉ làm việc buổi sáng"

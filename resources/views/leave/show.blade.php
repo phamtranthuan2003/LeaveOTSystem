@@ -129,6 +129,10 @@
                             </div>
                         @elseif ($category === 'business_trip')
                             <div class="kv-item">
+                                <div class="k">Hình thức</div>
+                                <div class="v">{{ working_day_label($leave->day_type) }}</div>
+                            </div>
+                            <div class="kv-item">
                                 <div class="k">Số ngày công tác</div>
                                 <div class="v" style="color: var(--blue-700)">{{ days_label($leave->total_days) }}</div>
                             </div>

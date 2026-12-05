@@ -124,7 +124,7 @@
                                     @elseif ($docCategory === 'late_early')
                                         {{ minutes_label($doc->duration_minutes) }}
                                     @elseif ($docCategory === 'business_trip')
-                                        {{ days_label($doc->total_days) }}
+                                        {{ days_label($doc->total_days) }} · {{ working_day_label($doc->day_type) }}
                                     @else
                                         {{ attendance_side_label($doc->attendance_side) }}
                                     @endif

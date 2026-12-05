@@ -362,6 +362,10 @@ class CalendarController extends Controller
             return 0.0;
         }
 
+        if (in_array($leave->day_type, ['quarter', 'quarter_morning', 'quarter_afternoon'], true)) {
+            return $leave->day_type === 'quarter_afternoon' && $day->isSaturday() ? 0.0 : 0.25;
+        }
+
         $halfDay = in_array($leave->day_type, ['morning', 'afternoon'], true);
 
         if ($day->isSaturday()) {

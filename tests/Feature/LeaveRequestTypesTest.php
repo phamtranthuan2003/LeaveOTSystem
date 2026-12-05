@@ -149,6 +149,112 @@ class LeaveRequestTypesTest extends TestCase
         $this->assertDatabaseCount('leave_balances', 0);
     }
 
+    public function test_business_trip_supports_half_and_quarter_day_within_one_day(): void
+    {
+        $monday = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.create'))
+            ->assertOk()
+            ->assertSee('Nửa buổi sáng (0,25 ngày)')
+            ->assertSee('Nửa buổi chiều (0,25 ngày)');
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->tripType->id,
+                'start_date' => $monday->toDateString(),
+                'end_date' => $monday->toDateString(),
+                'day_type' => 'morning',
+                'start_time' => '08:00',
+                'end_time' => '12:00',
+                'destination' => 'Văn phòng đối tác quận 1',
+                'reason' => 'Đi công tác buổi sáng tại văn phòng đối tác.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $morningTrip = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame('morning', $morningTrip->day_type);
+        $this->assertSame(0.5, (float) $morningTrip->total_days);
+        $this->assertNull($morningTrip->start_time);
+        $this->assertNull($morningTrip->end_time);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->tripType->id,
+                'start_date' => $monday->copy()->addDay()->toDateString(),
+                'end_date' => $monday->copy()->addDay()->toDateString(),
+                'day_type' => 'quarter_afternoon',
+                'destination' => 'Chi nhánh Bình Dương',
+                'reason' => 'Ghé chi nhánh Bình Dương kiểm tra tiến độ trong buổi.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $quarterTrip = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame('quarter_afternoon', $quarterTrip->day_type);
+        $this->assertSame(0.25, (float) $quarterTrip->total_days);
+    }
+
+    public function test_business_trip_half_day_is_limited_to_a_single_day(): void
+    {
+        $monday = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $this->tripType->id,
+                'start_date' => $monday->toDateString(),
+                'end_date' => $monday->copy()->addDay()->toDateString(),
+                'day_type' => 'quarter_morning',
+                'destination' => 'Chi nhánh Đồng Nai',
+                'reason' => 'Đi công tác nhiều ngày kiểm tra hoạt động chi nhánh.',
+            ])
+            ->assertSessionHasErrors('day_type');
+
+        $this->assertSame(0, LeaveRequest::where('leave_type_id', $this->tripType->id)->count());
+    }
+
+    public function test_regular_leave_requests_support_quarter_day(): void
+    {
+        $type = LeaveType::create([
+            'code' => 'QRT',
+            'name' => 'Nghỉ việc riêng',
+            'category' => LeaveType::CATEGORY_LEAVE,
+            'color' => '#2f6bff',
+            'default_days' => 0,
+            'deduct_balance' => false,
+            'requires_attachment' => false,
+            'is_paid' => true,
+            'active' => true,
+        ]);
+
+        $monday = now()->startOfDay()->next(Carbon::MONDAY);
+
+        $this->actingAs($this->employee)
+            ->post(route('leave.store'), [
+                'leave_type_id' => $type->id,
+                'start_date' => $monday->toDateString(),
+                'end_date' => $monday->toDateString(),
+                'day_type' => 'quarter_morning',
+                'reason' => 'Xin về sớm một phần tư ngày để giải quyết việc gia đình.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $leave = LeaveRequest::latest('id')->firstOrFail();
+
+        $this->assertSame('quarter_morning', $leave->day_type);
+        $this->assertSame(0.25, (float) $leave->total_days);
+        $this->assertFalse($leave->balance_deducted);
+
+        $this->actingAs($this->employee)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Nửa buổi sáng');
+    }
+
     public function test_forgot_attendance_requires_the_time_that_matches_the_reported_side(): void
     {
         $date = today()->subDays(3);
