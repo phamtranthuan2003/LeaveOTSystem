@@ -10,5 +10,5 @@ class Setting extends Model
     public $incrementing = false;
     protected $keyType = 'string';
 
-    protected $fillable = ['key', 'value', 'group', 'label'];
+    protected $fillable = ['key', 'value'];
 }

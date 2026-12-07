@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Approval;
+use App\Models\AuditLog;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -64,6 +65,12 @@ class LeaveBalanceDeductionTest extends TestCase
         $this->assertSame('pending', $leave->status);
         $this->assertTrue($leave->balance_deducted);
         $this->assertSame(1.0, $this->usedDays());
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'balance.deduct', 'module' => 'balances']);
+        $this->assertStringContainsString(
+            $this->employee->name,
+            (string) AuditLog::where('action', 'balance.deduct')->value('description')
+        );
     }
 
     public function test_rejecting_leave_refunds_balance(): void
@@ -81,6 +88,8 @@ class LeaveBalanceDeductionTest extends TestCase
         $this->assertSame('rejected', $leave->status);
         $this->assertFalse($leave->balance_deducted);
         $this->assertSame(0.0, $this->usedDays());
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'balance.refund', 'module' => 'balances']);
     }
 
     public function test_cancelling_pending_leave_refunds_balance(): void

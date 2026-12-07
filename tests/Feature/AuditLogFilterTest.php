@@ -64,6 +64,29 @@ class AuditLogFilterTest extends TestCase
             ->assertDontSee('Tạo đơn nghỉ phép NP-001');
     }
 
+    public function test_login_and_logout_entries_are_hidden(): void
+    {
+        AuditLog::create([
+            'user_id' => $this->actorA->id,
+            'action' => 'login',
+            'module' => 'auth',
+            'description' => 'Đăng nhập hệ thống',
+        ]);
+        AuditLog::create([
+            'user_id' => $this->actorA->id,
+            'action' => 'logout',
+            'module' => 'auth',
+            'description' => 'Đăng xuất khỏi hệ thống',
+        ]);
+
+        $this->actingAs($this->viewer)
+            ->get(route('admin.audit.index'))
+            ->assertOk()
+            ->assertSee('Tạo đơn nghỉ phép NP-001')
+            ->assertDontSee('Đăng nhập hệ thống')
+            ->assertDontSee('Đăng xuất khỏi hệ thống');
+    }
+
     private function makeUser(string $email, Role $role, string $name): User
     {
         return User::create([

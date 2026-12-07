@@ -8,12 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AppNotification extends Model
 {
     protected $fillable = [
-        'user_id', 'title', 'body', 'link', 'type', 'is_read', 'read_at',
+        'user_id', 'title', 'body', 'link', 'type', 'is_read',
     ];
 
     protected $casts = [
         'is_read' => 'boolean',
-        'read_at' => 'datetime',
     ];
 
     public function user(): BelongsTo

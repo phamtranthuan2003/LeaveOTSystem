@@ -738,6 +738,24 @@ class ApprovalService
         $balance->save();
 
         $requestable->update(['balance_deducted' => true]);
+
+        $owner = $requestable->user?->name ?? 'Nhân sự #'.$requestable->user_id;
+
+        AuditLogger::log(
+            'balance.deduct',
+            'balances',
+            'Trừ '.days_label($requestable->total_days).' '.$leaveType->name.' của '.$owner.' (đơn '.$requestable->code.')',
+            $balance,
+            [
+                'employee' => $owner,
+                'user_id' => $requestable->user_id,
+                'leave_type' => $leaveType->name,
+                'days' => (float) $requestable->total_days,
+                'year' => $year,
+                'used_days' => (float) $balance->used_days,
+                'request' => $requestable->code,
+            ]
+        );
     }
 
     protected function refundLeaveBalance(Model $requestable): void
@@ -763,6 +781,24 @@ class ApprovalService
         }
 
         $requestable->update(['balance_deducted' => false]);
+
+        $owner = $requestable->user?->name ?? 'Nhân sự #'.$requestable->user_id;
+
+        AuditLogger::log(
+            'balance.refund',
+            'balances',
+            'Hoàn '.days_label($requestable->total_days).' '.($leaveType?->name ?? 'phép').' cho '.$owner.' (đơn '.$requestable->code.')',
+            $balance,
+            [
+                'employee' => $owner,
+                'user_id' => $requestable->user_id,
+                'leave_type' => $leaveType?->name,
+                'days' => (float) $requestable->total_days,
+                'year' => $year,
+                'used_days' => $balance ? (float) $balance->used_days : null,
+                'request' => $requestable->code,
+            ]
+        );
     }
 
     /**

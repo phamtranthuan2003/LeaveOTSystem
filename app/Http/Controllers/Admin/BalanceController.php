@@ -169,6 +169,12 @@ class BalanceController extends Controller
             'entitled_days.required' => 'Vui lòng nhập số ngày được hưởng.',
         ]);
 
+        $before = LeaveBalance::where([
+            'user_id' => $user->id,
+            'year' => $data['year'],
+            'leave_type_id' => $data['leave_type_id'],
+        ])->first();
+
         $balance = LeaveBalance::updateOrCreate(
             [
                 'user_id' => $user->id,
@@ -183,10 +189,31 @@ class BalanceController extends Controller
             ]
         );
 
-        AuditLogger::log('balance.update', 'balances', "Điều chỉnh quỹ phép {$user->name} năm {$data['year']}", $balance, [
-            'entitled_days' => $balance->entitled_days,
-            'used_days' => $balance->used_days,
-        ]);
+        $typeName = LeaveType::find($data['leave_type_id'])?->name ?? 'loại phép';
+        $changes = [];
+
+        if ($before) {
+            foreach (['entitled_days' => 'Được hưởng', 'carried_over' => 'Thâm niên', 'used_days' => 'Đã dùng'] as $column => $label) {
+                if ((float) $before->{$column} !== (float) $balance->{$column}) {
+                    $changes[] = $label.' '.days_label($before->{$column}).' → '.days_label($balance->{$column});
+                }
+            }
+        }
+
+        AuditLogger::log(
+            'balance.update',
+            'balances',
+            'Cập nhật quỹ '.$typeName.' của '.$user->name.' năm '.$data['year'].($changes ? ': '.implode(', ', $changes) : ''),
+            $balance,
+            [
+                'employee' => $user->name,
+                'user_id' => $user->id,
+                'leave_type' => $typeName,
+                'entitled_days' => $balance->entitled_days,
+                'used_days' => $balance->used_days,
+                'carried_over' => $balance->carried_over,
+            ]
+        );
 
         return back()->with('success', "Đã cập nhật quỹ phép cho {$user->name}.");
     }

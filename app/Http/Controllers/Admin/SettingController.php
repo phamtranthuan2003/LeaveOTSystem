@@ -54,11 +54,11 @@ class SettingController extends Controller
 
         $data = $request->validate($rules, [], $attributes);
 
-        foreach ($this->fields as $group => $fields) {
+        foreach ($this->fields as $fields) {
             foreach ($fields as $key => $config) {
                 Setting::updateOrCreate(
                     ['key' => $key],
-                    ['value' => $data[$key] ?? null, 'group' => $group, 'label' => $config['label']]
+                    ['value' => $data[$key] ?? null]
                 );
             }
         }

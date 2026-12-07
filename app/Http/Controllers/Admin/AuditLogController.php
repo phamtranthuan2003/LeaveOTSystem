@@ -14,6 +14,7 @@ class AuditLogController extends Controller
     public function index(Request $request): View
     {
         $logs = AuditLog::with('user')
+            ->where('module', '!=', 'auth')
             ->when($request->filled('module'), fn ($q) => $q->where('module', $request->input('module')))
             ->when($request->filled('actor'), fn ($q) => $q->where('user_id', $request->input('actor')))
             ->when($request->filled('q'), function ($q) use ($request) {
@@ -29,10 +30,17 @@ class AuditLogController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $modules = AuditLog::query()->distinct()->orderBy('module')->pluck('module');
+        $modules = AuditLog::query()
+            ->where('module', '!=', 'auth')
+            ->distinct()
+            ->orderBy('module')
+            ->pluck('module');
 
         $actors = User::query()
-            ->whereIn('id', AuditLog::query()->whereNotNull('user_id')->select('user_id'))
+            ->whereIn('id', AuditLog::query()
+                ->where('module', '!=', 'auth')
+                ->whereNotNull('user_id')
+                ->select('user_id'))
             ->orderBy('name')
             ->get(['id', 'name']);
 

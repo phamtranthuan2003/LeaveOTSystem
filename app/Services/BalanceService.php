@@ -108,12 +108,13 @@ class BalanceService
         $year = $this->annualType()?->id === $type->id ? LeaveBalance::cycleYear($month) : (int) $month->year;
         $isAnnual = $this->annualType()?->id === $type->id;
         $accrued = 0;
+        $daysAdded = 0.0;
 
         User::active()
             ->excludingAdminAndHr()
-            ->chunkById(200, function ($users) use ($type, $year, $marker, $month, $isAnnual, &$accrued) {
+            ->chunkById(200, function ($users) use ($type, $year, $marker, $month, $isAnnual, &$accrued, &$daysAdded) {
             foreach ($users as $user) {
-                $changed = DB::transaction(function () use ($user, $type, $year, $marker, $month, $isAnnual) {
+                $added = DB::transaction(function () use ($user, $type, $year, $marker, $month, $isAnnual) {
                     $balance = $this->firstOrCreateBalance($user, $type, $year);
                     $justCreated = $balance->wasRecentlyCreated;
 
@@ -126,11 +127,11 @@ class BalanceService
                             $balance->save();
                         }
 
-                        return true;
+                        return 0.0;
                     }
 
                     if ($balance->last_accrual_month === $marker) {
-                        return false;
+                        return null;
                     }
 
                     $days = 1;
@@ -139,7 +140,7 @@ class BalanceService
                         $last = CarbonImmutable::createFromFormat('!Y-m', $balance->last_accrual_month);
 
                         if ($last->greaterThanOrEqualTo($month)) {
-                            return false;
+                            return null;
                         }
 
                         $days = max(1, (int) round($last->diffInMonths($month)));
@@ -149,14 +150,30 @@ class BalanceService
                     $balance->last_accrual_month = $marker;
                     $balance->save();
 
-                    return true;
+                    return (float) $days;
                 });
 
-                if ($changed) {
+                if ($added !== null) {
                     $accrued++;
+                    $daysAdded += $added;
                 }
             }
         });
+
+        if ($accrued > 0) {
+            AuditLogger::log(
+                'balance.accrue',
+                'balances',
+                'Cộng phép tự động kỳ '.$marker.' cho '.$accrued.' nhân sự'.($daysAdded > 0 ? ' (tổng '.days_label($daysAdded).')' : ''),
+                null,
+                [
+                    'leave_type' => $type->name,
+                    'period' => $marker,
+                    'employees' => $accrued,
+                    'days' => $daysAdded,
+                ]
+            );
+        }
 
         return $accrued;
     }
