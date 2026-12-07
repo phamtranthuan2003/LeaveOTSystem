@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,6 +35,8 @@ class UserManagerImportTest extends TestCase
     public function test_template_lists_every_staff_member_with_their_current_manager_and_dropdowns(): void
     {
         $staff = $this->makeUser('Staff One', 'staff.one@test.vn', 'EVG-2001', $this->employeeRole->id, $this->managerA->id);
+        $department = Department::create(['code' => 'IT', 'name' => 'Phòng Kỹ thuật', 'level' => 3, 'active' => true]);
+        $staff->update(['department_id' => $department->id]);
         $hrRole = Role::create(['slug' => 'hr', 'name' => 'Nhân sự']);
         $hr = $this->makeUser('HR Person', 'hr@test.vn', 'EVG-9001', $hrRole->id);
 
@@ -48,16 +51,18 @@ class UserManagerImportTest extends TestCase
         $workbook = (new XlsxReader)->load($path);
         $sheet = $workbook->getSheetByName('Quản lý trực tiếp');
 
-        $this->assertSame(['Nhân sự', 'Quản lý trực tiếp'], $sheet->rangeToArray('A1:B1')[0]);
+        $this->assertSame(['Nhân sự', 'Phòng ban', 'Quản lý trực tiếp'], $sheet->rangeToArray('A1:C1')[0]);
 
-        $rows = $sheet->rangeToArray('A2:B20', null, true, false);
+        $rows = $sheet->rangeToArray('A2:C20', null, true, false);
         $labels = array_column($rows, 0);
-        $managers = array_column($rows, 1);
+        $departments = array_column($rows, 1);
+        $managers = array_column($rows, 2);
 
         $staffLabel = 'Staff One (EVG-2001)';
         $index = array_search($staffLabel, $labels, true);
 
         $this->assertNotFalse($index, 'Nhân sự phải có mặt trong file mẫu.');
+        $this->assertSame('Phòng Kỹ thuật', $departments[$index]);
         $this->assertSame('Manager A (EVG-1001)', $managers[$index]);
 
         $this->assertContains('Manager A (EVG-1001)', $labels);
@@ -67,9 +72,9 @@ class UserManagerImportTest extends TestCase
         $this->assertNotContains('HR Person (EVG-9001)', $managers);
 
         $this->assertSame(DataValidation::TYPE_LIST, $sheet->getCell('A2')->getDataValidation()->getType());
-        $this->assertSame(DataValidation::TYPE_LIST, $sheet->getCell('B2')->getDataValidation()->getType());
-        $this->assertTrue($sheet->getCell('B2')->getDataValidation()->getShowDropDown());
-        $this->assertStringContainsString("'Danh mục'!".'$B$2:$B$', $sheet->getCell('B2')->getDataValidation()->getFormula1());
+        $this->assertSame(DataValidation::TYPE_LIST, $sheet->getCell('C2')->getDataValidation()->getType());
+        $this->assertTrue($sheet->getCell('C2')->getDataValidation()->getShowDropDown());
+        $this->assertStringContainsString("'Danh mục'!".'$B$2:$B$', $sheet->getCell('C2')->getDataValidation()->getFormula1());
 
         $this->assertNotNull($workbook->getSheetByName('Danh mục'));
 

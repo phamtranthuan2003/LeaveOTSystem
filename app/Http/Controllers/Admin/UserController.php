@@ -483,25 +483,27 @@ class UserController extends Controller
             ->setCreator('Everland Leave & OT')
             ->setTitle('Mẫu import quản lý trực tiếp');
 
-        $users = User::with('manager')->excludingAdminAndHr()->orderBy('name')->get();
+        $users = User::with(['manager', 'department'])->excludingAdminAndHr()->orderBy('name')->get();
         $allLabels = $users->map(fn (User $user) => $this->staffLabel($user))->values();
         $activeLabels = $users->where('status', 'active')
             ->map(fn (User $user) => $this->staffLabel($user))->values();
 
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Quản lý trực tiếp');
-        $sheet->fromArray(['Nhân sự', 'Quản lý trực tiếp'], null, 'A1');
+        $sheet->fromArray(['Nhân sự', 'Phòng ban', 'Quản lý trực tiếp'], null, 'A1');
 
         foreach ($users->values() as $index => $user) {
             $row = $index + 2;
             $sheet->setCellValueExplicit('A'.$row, $this->staffLabel($user), DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('B'.$row, $user->manager ? $this->staffLabel($user->manager) : '', DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B'.$row, $user->department?->name ?? '', DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C'.$row, $user->manager ? $this->staffLabel($user->manager) : '', DataType::TYPE_STRING);
         }
 
-        $sheet->getStyle('A1:B1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1F3864');
+        $sheet->getStyle('A1:C1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
+        $sheet->getStyle('A1:C1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1F3864');
         $sheet->getColumnDimension('A')->setWidth(42);
-        $sheet->getColumnDimension('B')->setWidth(42);
+        $sheet->getColumnDimension('B')->setWidth(34);
+        $sheet->getColumnDimension('C')->setWidth(42);
         $sheet->freezePane('A2');
 
         $lists = $spreadsheet->createSheet();
@@ -521,20 +523,21 @@ class UserController extends Controller
         $lists->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
 
         $this->attachListValidation($sheet, 'A', $allLabels->count(), 'A', true, 'Nhân sự');
-        $this->attachListValidation($sheet, 'B', $activeLabels->count(), 'B', true, 'Quản lý trực tiếp');
+        $this->attachListValidation($sheet, 'C', $activeLabels->count(), 'B', true, 'Quản lý trực tiếp');
 
         $guide = $spreadsheet->createSheet();
         $guide->setTitle('Hướng dẫn');
 
         $lines = [
             'MẪU IMPORT QUẢN LÝ TRỰC TIẾP – EVERLAND LEAVE & OT',
-            '1. Tệp chỉ có 2 cột: Nhân sự và Quản lý trực tiếp. Mỗi nhân sự một dòng, đã được điền sẵn toàn bộ nhân sự trong hệ thống.',
+            '1. Tệp có 3 cột: Nhân sự, Phòng ban và Quản lý trực tiếp. Mỗi nhân sự một dòng, đã được điền sẵn toàn bộ nhân sự trong hệ thống.',
             '2. Cột Nhân sự và Quản lý trực tiếp chỉ được CHỌN từ danh sách trong ô, không gõ tay.',
-            '3. Cột Quản lý trực tiếp đã điền sẵn quản lý hiện tại (nếu có). Giữ nguyên dòng nào không muốn thay đổi.',
-            '4. Để bỏ quản lý trực tiếp của một nhân sự, xoá trắng ô Quản lý trực tiếp của dòng đó.',
-            '5. Quản lý trực tiếp phải là nhân sự đang hoạt động, không thể là chính mình hoặc cấp dưới của mình.',
-            '6. Dòng không thay đổi sẽ được bỏ qua. Dòng lỗi sẽ được liệt kê để bạn sửa và import lại.',
-            '7. Hỗ trợ tệp .xlsx, .xls và .csv (UTF-8).',
+            '3. Cột Phòng ban chỉ để tham khảo, không được cập nhật khi import.',
+            '4. Cột Quản lý trực tiếp đã điền sẵn quản lý hiện tại (nếu có). Giữ nguyên dòng nào không muốn thay đổi.',
+            '5. Để bỏ quản lý trực tiếp của một nhân sự, xoá trắng ô Quản lý trực tiếp của dòng đó.',
+            '6. Quản lý trực tiếp phải là nhân sự đang hoạt động, không thể là chính mình hoặc cấp dưới của mình.',
+            '7. Dòng không thay đổi sẽ được bỏ qua. Dòng lỗi sẽ được liệt kê để bạn sửa và import lại.',
+            '8. Hỗ trợ tệp .xlsx, .xls và .csv (UTF-8).',
             '',
             'Tổng số nhân sự: '.$allLabels->count().' (đang hoạt động: '.$activeLabels->count().')',
         ];
