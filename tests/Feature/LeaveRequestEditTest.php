@@ -40,7 +40,7 @@ class LeaveRequestEditTest extends TestCase
         $this->admin = $this->makeUser('admin@test.vn', $adminRole, 'Quản trị viên');
 
         $this->leaveType = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,

@@ -7,9 +7,9 @@ use App\Services\BalanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
-class AccruePaidPersonalLeave extends Command
+class AccrueAnnualLeave extends Command
 {
-    protected $signature = 'leave:accrue-personal {--month= : Kỳ cộng ngày (định dạng Y-m), mặc định tháng hiện tại}';
+    protected $signature = 'leave:accrue-annual {--month= : Kỳ cộng ngày (định dạng Y-m), mặc định tháng hiện tại}';
 
     protected $description = 'Cộng 1 ngày phép năm vào quỹ phép của nhân sự vào đầu mỗi tháng';
 

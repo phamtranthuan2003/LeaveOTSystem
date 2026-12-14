@@ -55,7 +55,7 @@ class ReportExportTest extends TestCase
         ]);
 
         $this->annual = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,

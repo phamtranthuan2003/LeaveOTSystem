@@ -45,9 +45,7 @@ class LeaveType extends Model
 
     public static function annual(): ?self
     {
-        return static::query()->where('code', 'AL')->first()
-            ?? static::query()->where('code', 'CL')->first()
-            ?? static::query()->where('name', 'like', '%phép năm%')->first();
+        return static::query()->where('code', 'CL')->first();
     }
 
     public function scopeAvailableFor(Builder $query, User $user): Builder

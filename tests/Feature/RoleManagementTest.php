@@ -189,7 +189,7 @@ class RoleManagementTest extends TestCase
         $viewer = $this->makeUser('catalog.viewer@test.vn', $viewerRole);
 
         $leaveType = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,

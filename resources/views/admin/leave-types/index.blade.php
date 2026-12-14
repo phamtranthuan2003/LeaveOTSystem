@@ -142,7 +142,7 @@
                     <div class="form-grid">
                         <div class="field">
                             <label for="code">Mã loại nghỉ <span class="req">*</span></label>
-                            <input id="code" name="code" type="text" class="input @error('code') is-invalid @enderror" value="{{ old('code', $editing?->code) }}" placeholder="VD: AL" required>
+                            <input id="code" name="code" type="text" class="input @error('code') is-invalid @enderror" value="{{ old('code', $editing?->code) }}" placeholder="VD: CL" required>
                             @error('code')<span class="error-text">{{ $message }}</span>@enderror
                         </div>
                         <div class="field">

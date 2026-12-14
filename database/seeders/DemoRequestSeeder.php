@@ -77,36 +77,36 @@ class DemoRequestSeeder extends Seeder
         };
 
         // 1. Đơn nghỉ đang chờ trưởng nhóm
-        $leave1 = $createLeave($user('employee@everland.vn'), $leaveType('AL'), $nextMonday->copy(), $nextMonday->copy()->addDay(), 'Về quê giải quyết việc gia đình, đã bàn giao khách hàng cho đồng nghiệp.');
+        $leave1 = $createLeave($user('employee@everland.vn'), $leaveType('CL'), $nextMonday->copy(), $nextMonday->copy()->addDay(), 'Về quê giải quyết việc gia đình, đã bàn giao khách hàng cho đồng nghiệp.');
         $service->submit($leave1, 'leave');
 
         // 2. Đơn nghỉ đang chờ trưởng phòng (trưởng nhóm đã duyệt)
-        $leave2 = $createLeave($user('huong.ly@everland.vn'), $leaveType('AL'), $nextMonday2->copy(), $nextMonday2->copy(), 'Nghỉ phép năm đi khám sức khỏe định kỳ.');
+        $leave2 = $createLeave($user('huong.ly@everland.vn'), $leaveType('CL'), $nextMonday2->copy(), $nextMonday2->copy(), 'Nghỉ phép năm đi khám sức khỏe định kỳ.');
         $service->submit($leave2, 'leave');
         $approveSteps($leave2, 1, 'Đồng ý, nhớ bàn giao công việc.');
 
         // 3. Đơn nghỉ đang chờ Ban Giám đốc
-        $leave3 = $createLeave($user('thang.phan@everland.vn'), $leaveType('AL'), $nextMonday3->copy(), $nextMonday3->copy()->addDay(), 'Nghỉ phép năm cùng gia đình, đã hoàn tất báo giá cho khách.');
+        $leave3 = $createLeave($user('thang.phan@everland.vn'), $leaveType('CL'), $nextMonday3->copy(), $nextMonday3->copy()->addDay(), 'Nghỉ phép năm cùng gia đình, đã hoàn tất báo giá cho khách.');
         $service->submit($leave3, 'leave');
         $approveSteps($leave3, 2, 'Đồng ý.');
 
         // 4. Đơn nghỉ đang chờ HR chốt
-        $leave4 = $createLeave($user('cuong.le@everland.vn'), $leaveType('AL'), $nextMonday2->copy(), $nextMonday2->copy()->addDay(), 'Nghỉ phép năm, đã bàn giao hồ sơ dự án cho bộ phận liên quan.');
+        $leave4 = $createLeave($user('cuong.le@everland.vn'), $leaveType('CL'), $nextMonday2->copy(), $nextMonday2->copy()->addDay(), 'Nghỉ phép năm, đã bàn giao hồ sơ dự án cho bộ phận liên quan.');
         $service->submit($leave4, 'leave');
         $approveSteps($leave4, 2, 'Đồng ý.');
 
         // 5. Đơn nghỉ đã duyệt hoàn tất (đã trừ quỹ phép)
-        $leave5 = $createLeave($user('employee@everland.vn'), $leaveType('AL'), $lastMonday->copy(), $lastMonday->copy()->addDay(), 'Nghỉ phép năm đã đăng ký trước, công việc đã bàn giao đầy đủ.');
+        $leave5 = $createLeave($user('employee@everland.vn'), $leaveType('CL'), $lastMonday->copy(), $lastMonday->copy()->addDay(), 'Nghỉ phép năm đã đăng ký trước, công việc đã bàn giao đầy đủ.');
         $service->submit($leave5, 'leave');
         $approveAll($leave5, 'Đồng ý, đơn hợp lệ.');
 
         // 6. Đơn nghỉ nửa ngày đã duyệt
-        $leave6 = $createLeave($user('trang.nguyen@everland.vn'), $leaveType('AL'), $lastMonday->copy()->addDays(3), $lastMonday->copy()->addDays(3), 'Nghỉ buổi chiều để giải quyết giấy tờ cá nhân.', 'afternoon');
+        $leave6 = $createLeave($user('trang.nguyen@everland.vn'), $leaveType('CL'), $lastMonday->copy()->addDays(3), $lastMonday->copy()->addDays(3), 'Nghỉ buổi chiều để giải quyết giấy tờ cá nhân.', 'afternoon');
         $service->submit($leave6, 'leave');
         $approveAll($leave6);
 
         // 7. Đơn bị trưởng phòng từ chối
-        $leave7 = $createLeave($user('khoi.dang@everland.vn'), $leaveType('AL'), $nextMonday2->copy()->addDays(1), $nextMonday2->copy()->addDays(1), 'Nghỉ phép cá nhân trong thời gian cao điểm bán hàng.');
+        $leave7 = $createLeave($user('khoi.dang@everland.vn'), $leaveType('CL'), $nextMonday2->copy()->addDays(1), $nextMonday2->copy()->addDays(1), 'Nghỉ phép cá nhân trong thời gian cao điểm bán hàng.');
         $service->submit($leave7, 'leave');
         $approveSteps($leave7, 1, 'Đồng ý.');
         $leave7->refresh();
@@ -126,7 +126,7 @@ class DemoRequestSeeder extends Seeder
         $approveAll($leave9);
 
         // 10. Đơn của nhân sự HR đang chờ Giám đốc
-        $leave10 = $createLeave($user('linh.trinh@everland.vn'), $leaveType('AL'), $nextMonday3->copy()->addDays(3), $nextMonday3->copy()->addDays(3), 'Nghỉ phép năm, đã bàn giao công tác tuyển dụng cho đồng nghiệp.');
+        $leave10 = $createLeave($user('linh.trinh@everland.vn'), $leaveType('CL'), $nextMonday3->copy()->addDays(3), $nextMonday3->copy()->addDays(3), 'Nghỉ phép năm, đã bàn giao công tác tuyển dụng cho đồng nghiệp.');
         $service->submit($leave10, 'leave');
         $approveSteps($leave10, 1, 'Đồng ý.');
 

@@ -58,7 +58,7 @@ class AdminCsvExportImportTest extends TestCase
         ]);
 
         $this->annual = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'category' => LeaveType::CATEGORY_LEAVE,
             'color' => '#2f6bff',
@@ -181,12 +181,12 @@ class AdminCsvExportImportTest extends TestCase
             ['Mã', 'Tên loại nghỉ', 'Nhóm', 'Màu', 'Số ngày tối đa', 'Trừ quỹ', 'Yêu cầu tệp', 'Có lương', 'Mô tả', 'Trạng thái'],
             $rows[1]
         );
-        $this->assertSame(['AL', 'Phép năm', 'Nghỉ phép', '#2f6bff', '12', 'Có', 'Không', 'Có', '', 'Đang dùng'], $this->findRow($rows, 'AL'));
+        $this->assertSame(['CL', 'Phép năm', 'Nghỉ phép', '#2f6bff', '12', 'Có', 'Không', 'Có', '', 'Đang dùng'], $this->findRow($rows, 'CL'));
 
         $csv = implode("\n", [
             'Mã,Tên loại nghỉ,Nhóm,Màu,Số ngày mặc định,Trừ quỹ,Yêu cầu tệp,Có lương,Mô tả,Trạng thái',
             'BL,Nghỉ bù,Nghỉ phép,#123456,2,Có,Không,Có,,Đang dùng',
-            'AL,Phép năm cập nhật,Nghỉ phép,#2f6bff,15,Có,Không,Có,,Đang dùng',
+            'CL,Phép năm cập nhật,Nghỉ phép,#2f6bff,15,Có,Không,Có,,Đang dùng',
             'XX,Sai nhóm,Không tồn tại,#ffffff,1,Có,Không,Có,,Đang dùng',
         ]);
 
@@ -210,7 +210,7 @@ class AdminCsvExportImportTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('leave_types', [
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm cập nhật',
             'default_days' => 15,
         ]);

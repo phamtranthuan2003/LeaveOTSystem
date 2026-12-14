@@ -1,55 +1,60 @@
-# Everland Group — Hệ thống Đăng ký Nghỉ phép & Overtime (OT)
+# Everland Group — Leave & OT
 
-Ứng dụng nội bộ cho nhân sự Everland Group: đăng ký nghỉ phép, đăng ký làm thêm giờ, duyệt theo mô hình thác nước nhiều cấp, quản lý quỹ phép, lịch công tác, thông báo, báo cáo và các module quản trị HR.
+Ứng dụng nội bộ quản lý nghỉ phép, làm thêm giờ (OT), luồng phê duyệt và quỹ phép cho Everland Group. Giao diện và nghiệp vụ được xây dựng bằng Laravel; dữ liệu được lưu qua Eloquent ORM.
 
-- **Stack:** PHP 8.2 (Laravel 12) + MySQL/MariaDB (XAMPP) + Blade + CSS thuần (không cần npm/Node).
-- **Ngôn ngữ giao diện:** Tiếng Việt.
-- **Múi giờ:** Asia/Ho_Chi_Minh.
+## Công nghệ
 
----
+- PHP `^8.2`, Laravel `^12.0`.
+- MySQL/MariaDB hoặc SQLite.
+- Blade; các trang ứng dụng dùng CSS/JavaScript tĩnh trong `public/css/` và `public/js/`. Vite/Tailwind được cấu hình riêng cho `resources/`.
+- PhpSpreadsheet dùng cho một số chức năng nhập/xuất Excel.
+- Giao diện mặc định tiếng Việt, múi giờ `Asia/Ho_Chi_Minh`.
 
-## 1. Yêu cầu môi trường
+## Chức năng
 
-| Thành phần | Phiên bản |
-|---|---|
-| XAMPP | PHP 8.2+ (bật `pdo_mysql`, `mbstring`, `fileinfo`) |
-| MySQL/MariaDB | 10.4+ (chạy kèm XAMPP) |
-| Composer | 2.x |
-| Trình duyệt | Chrome/Edge bản mới |
+- Đăng nhập và phân quyền theo vai trò; quyền mặc định được khai báo trong `config/permissions.php` và có thể quản lý từ trang quản trị.
+- Tạo, theo dõi, chỉnh sửa hoặc huỷ đơn nghỉ; các nhóm đơn gồm nghỉ phép, đi muộn/về sớm, đi công tác và quên chấm công. Danh mục loại nghỉ có thể cấu hình.
+- Đăng ký OT theo ngày và khung giờ; loại ngày, số giờ và hệ số được tính dựa trên lịch/ngày lễ và cấu hình hệ thống.
+- Duyệt nhiều cấp theo quan hệ quản lý của nhân sự; HR được thêm làm bước cuối cho đơn nghỉ và OT của nhân sự không thuộc HR. Quản lý cấp cao nhất có thể duyệt các bước quản lý còn lại; admin có thể duyệt thay hoặc duyệt toàn bộ chuỗi.
+- Quỹ phép cá nhân và toàn công ty: khởi tạo, cộng phép định kỳ, chuyển phép theo cấu hình, điều chỉnh và ghi nhật ký.
+- Lịch nghỉ/OT, thông báo trong ứng dụng, email, báo cáo, audit log.
+- Quản trị nhân sự, phòng ban dạng cây, loại nghỉ, ngày lễ, vai trò/quyền và cấu hình.
+- Nhập/xuất dữ liệu quản trị qua CSV/Excel; báo cáo có thể xuất Excel.
 
-Không cần cài Node.js — toàn bộ CSS/JS nằm trong `public/css` và `public/js`.
+Khi gửi đơn thuộc loại trừ quỹ, số ngày được giữ/trừ khỏi quỹ tại thời điểm gửi; nếu đơn bị từ chối hoặc huỷ thì quỹ được hoàn lại. Tệp đính kèm được lưu dưới `public/uploads/attachments/`.
 
----
+## Yêu cầu
 
-## 2. Cài đặt nhanh
+- PHP 8.2 trở lên và các PHP extension cần thiết cho Laravel/PhpSpreadsheet.
+- Composer 2.
+- MySQL/MariaDB hoặc SQLite.
+- Node.js và npm chỉ cần nếu phát triển hoặc build các entrypoint Vite; không bắt buộc để chạy các trang nghiệp vụ hiện tại.
 
-```bash
-# 1. Cài thư viện PHP
+## Cài đặt chạy local
+
+Trong PowerShell tại thư mục dự án:
+
+```powershell
 composer install
-
-# 2. Tạo file cấu hình (nếu chưa có)
-copy .env.example .env
-
-# 3. Tạo khoá ứng dụng
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+}
 php artisan key:generate
-
-# 4. Bật MySQL trong XAMPP, tạo database trống
-#    Tên: leave_ot_system  (utf8mb4_unicode_ci)
-
-# 5. Tạo bảng + nạp dữ liệu mẫu (22 nhân sự, đơn mẫu, quỹ phép, ngày lễ...)
-php artisan migrate --seed
-
-# 6. Chạy server
-php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Mở **http://127.0.0.1:8000** → màn hình đăng nhập dạng tách đôi; đăng nhập bằng email công ty và mật khẩu.
+### Cấu hình database
 
-> Nếu chạy qua XAMPP Apache: trỏ document root vào thư mục `public/` hoặc dùng `php artisan serve`.
+`.env.example` dùng SQLite. Laravel mặc định đọc file `database/database.sqlite`; tạo file này nếu chưa có:
 
-Cấu hình DB mặc định trong `.env`:
+```powershell
+if (!(Test-Path database/database.sqlite)) {
+    New-Item database/database.sqlite -ItemType File
+}
+```
 
-```env
+Để dùng MySQL/MariaDB, sửa các giá trị tương ứng trong `.env`:
+
+```dotenv
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
@@ -58,150 +63,85 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Tệp đính kèm của đơn nghỉ phép / OT được lưu tại `public/uploads/attachments` (không cần `storage:link`).
+Chọn database trống khi cài mới. Sau đó chạy migration và dữ liệu mẫu:
 
-### Chạy bằng Apache của XAMPP (thư mục htdocs)
+```powershell
+php artisan migrate --seed
+```
 
-1. Copy dự án vào `C:\xampp\htdocs\LeaveOTSystem` (đã có sẵn ở máy này).
-2. Trong `.env` của bản trong htdocs đặt:
-   ```env
-   APP_URL=http://localhost/LeaveOTSystem/public
-   ```
-3. File `.htaccess` ở thư mục gốc dự án chuyển hướng mọi URL vào `public/`:
-   ```apache
-   <IfModule mod_rewrite.c>
-       RewriteEngine On
-       RewriteBase /LeaveOTSystem/
-       RewriteRule ^(?!public/)(.*)$ public/$1 [R=302,L]
-   </IfModule>
-   ```
-4. Mở **XAMPP Control Panel** → Start **Apache** và **MySQL**.
-5. Truy cập **http://localhost/LeaveOTSystem/** (tự chuyển tới `/public/`).
+> **Cẩn trọng với dữ liệu:** `--seed` thêm tài khoản và đơn mẫu; không chạy trên database đang dùng hoặc production nếu chưa hiểu tác động. `php artisan migrate:fresh --seed` sẽ xoá toàn bộ bảng và dữ liệu trước khi tạo lại.
 
-Lưu ý: đây là bản sao độc lập. Khi sửa mã nguồn, cần copy lại thay đổi sang `htdocs` hoặc làm việc trực tiếp trong thư mục htdocs đó.
+### Cài frontend và chạy ứng dụng
 
----
+```powershell
+php artisan serve
+```
 
-## 3. Tài khoản hệ thống
+Mở `http://127.0.0.1:8000`. Layout ứng dụng nạp `public/css/app.css` và `public/js/app.js`; hiện `@vite` chỉ xuất hiện trong `welcome.blade.php`, không nằm trên luồng route nghiệp vụ. Vì vậy không cần build Vite để chạy ứng dụng hiện tại.
 
-Dữ liệu demo cũ đã được dọn khỏi hệ thống. Hai tài khoản quản trị hiện dùng:
+Nếu chỉnh các entrypoint Vite (`resources/css/app.css`, `resources/js/app.js`) hoặc làm việc với trang welcome, cài và build riêng:
 
-Mật khẩu mặc định của cả hai tài khoản: `123456789`
+```powershell
+npm install
+npm run build
+```
 
-| Vai trò | Email | Phạm vi |
+Khi phát triển các entrypoint đó, dùng `npm run dev` trong một terminal riêng. Với Apache/XAMPP, document root của virtual host nên trỏ thẳng tới thư mục `public/`; không trỏ web root vào thư mục gốc dự án.
+
+### Tài khoản dữ liệu mẫu
+
+Chỉ áp dụng sau khi chạy seeder trên database dùng thử: `database/seeders/UserSeeder.php` tạo 22 tài khoản mẫu, trong đó admin là `admin@everland.vn`, mật khẩu ban đầu `Everland@123`. Seeder áp cùng mật khẩu này cho các tài khoản mẫu khác. Hãy đổi mật khẩu nếu tiếp tục sử dụng dữ liệu mẫu; không xem đây là thông tin đăng nhập của database đang vận hành.
+
+Để email hoạt động, cấu hình các biến `MAIL_*` trong `.env` theo SMTP của môi trường. Không đưa thông tin xác thực SMTP, `APP_KEY` hoặc mật khẩu thật vào Git.
+
+## Scheduler
+
+`routes/console.php` đăng ký hai lệnh theo múi giờ ứng dụng:
+
+| Thời gian | Lệnh | Tác dụng |
 |---|---|---|
-| Quản trị hệ thống | `hethongnghiphep@everland.vn` | Toàn quyền hệ thống, mọi module quản trị (tài khoản được bảo vệ) |
-| HR | `hr@everland.vn` | Quản lý nhân sự, quỹ phép, bước duyệt HR cuối của đơn nghỉ/OT |
+| 00:05 hằng ngày | `leave:accrue-annual` | Cộng phép năm loại `CL` theo kỳ; không cộng trùng kỳ |
+| 00:10 hằng ngày | `leave:refill-forgot-attendance` | Kiểm tra và cấp lại lượt quên chấm công theo tháng |
 
-Ngoài ra hệ thống đang có các tài khoản nhân sự do quản trị viên tạo hoặc import.
+Phép năm và nghỉ việc có lương dùng chung một loại phép duy nhất: mã `CL`. Scheduler cộng dồn một ngày phép `CL` mỗi tháng cho nhân sự đủ điều kiện; cơ chế chống cộng trùng theo kỳ vẫn được áp dụng.
 
----
+Để Laravel thực thi lịch, cần có tiến trình scheduler chạy liên tục khi phát triển (`php artisan schedule:work`) hoặc cấu hình Task Scheduler/cron gọi `php artisan schedule:run` mỗi phút. **Trên máy Windows đã kiểm tra ngày 14/12/2026, task `LeaveOTSystem-Laravel-Scheduler` đang Disabled**, vì vậy hai tác vụ định kỳ hiện không tự chạy trên máy đó.
 
-## 4. Luồng duyệt thác nước (Waterfall Approval)
+## Database của workspace hiện tại
 
-Chuỗi duyệt được dựng tự động từ **Quản lý trực tiếp** (`manager_id`) của người gửi đơn:
+Đã kiểm tra kết nối Laravel trực tiếp ngày 14/12/2026: workspace đang dùng MySQL database `leave_ot_system`. Database có 106 tài khoản đang hoạt động, 8 vai trò, 35 đơn vị (level sâu nhất là 3), 8 loại nghỉ và chưa có đơn nghỉ/OT. Trước thay đổi mã phép, 35 migration đã chạy; migration mới hợp nhất AL/CL hiện đang **Pending** và chưa được áp dụng lên database này. Database hiện tại đã dùng `CL` cho phép năm. Sao lưu database trước khi chạy `php artisan migrate` trên môi trường có dữ liệu.
 
-```
-Nhân viên → Trưởng nhóm → Trưởng phòng/Trưởng khối → Giám đốc → HR (bước chốt cuối với cả đơn nghỉ phép và OT)
-```
+## Kiểm tra và lệnh hữu ích
 
-- **Đơn nghỉ phép:** duyệt qua chuỗi quản lý + thêm bước cuối **HR**; HR luôn là bước chốt cuối kể cả khi HR nằm trong chuỗi quản lý trực tiếp.
-- **Đơn OT:** duyệt qua chuỗi quản lý + thêm bước cuối **HR**; HR luôn là bước chốt cuối giống đơn nghỉ phép.
-- **Lịch làm việc:** Thứ 2 – Thứ 6 (8:00–17:30) tính 1 ngày công; Thứ 7 làm buổi sáng (8:00–12:00) tính 0,5 ngày; Chủ nhật và ngày lễ nghỉ.
-- Từ chối ở bất kỳ bước nào → dừng toàn bộ chuỗi, người gửi nhận thông báo kèm lý do.
-- Duyệt đến bước cuối → tự động **trừ quỹ phép** (với loại nghỉ có cấu hình trừ quỹ).
-- Mọi thao tác tạo/duyệt/từ chối/huỷ đều ghi **Audit log** và gửi **thông báo trong ứng dụng**.
-- **Email theo từng bước (nghỉ phép và OT):** khi gửi đơn, quản lý trực tiếp và người gửi nhận mail; mỗi lần duyệt, người duyệt kế tiếp và người gửi nhận mail ghi rõ ai đã duyệt và ai đang chờ duyệt. Khi hoàn tất hoặc bị từ chối, người gửi nhận mail kết quả.
-- **Quản lý cấp cao nhất** (bước quản lý cuối trước HR) có nút **Duyệt toàn bộ các cấp**: duyệt hết các bước quản lý còn lại nhưng bước **HR vẫn bắt buộc chờ duyệt** và HR nhận mail khi đến lượt.
-- **Quản trị viên (admin)**: thấy toàn bộ đơn đang chờ duyệt trong công ty, có thể phê duyệt/từ chối thay ở bước hiện tại của bất kỳ đơn nào, hoặc bấm **Duyệt toàn bộ chuỗi** để duyệt hết các bước còn lại kể cả HR. Người thực hiện duyệt thay được lưu ở cột `acted_by` và hiển thị trên timeline.
-
-Bước hiện tại được xác định bằng `current_step` của đơn so với `step` của bản ghi `approvals`; chỉ người duyệt đúng bước mới thấy nút Phê duyệt/Từ chối.
-
----
-
-## 5. Vai trò & phân quyền
-
-Ma trận quyền được định nghĩa tại `config/permissions.php` và Gate trong `AppServiceProvider`, quản lý trực tiếp trên giao diện **Admin → Vai trò & ma trận quyền**.
-
-| Vai trò | Cấp | Quyền chính |
-|---|---|---|
-| Admin | 100 | Toàn bộ (bypass mọi kiểm tra quyền); duyệt thay mọi bước, duyệt toàn bộ chuỗi |
-| Giám đốc (director) | 80 | Duyệt, xem team, báo cáo, xuất báo cáo |
-| HR | 60 | Quản lý nhân sự, phòng ban, loại phép, ngày lễ, quỹ phép, báo cáo, audit |
-| Trưởng phòng/Khối (manager) | 50 | Duyệt đơn, xem team, báo cáo |
-| Trưởng nhóm (leader) | 40 | Duyệt đơn, xem team |
-| Nhân viên | 10 | Tạo/huỷ đơn của mình, xem lịch, quỹ phép, thông báo, hồ sơ cá nhân |
-
-Quyền được kiểm tra 3 lớp: middleware `can:` trên route, `@can` trong Blade (ẩn nút), và check trong controller.
-
----
-
-## 6. Chức năng chính
-
-**Nhân viên**
-- Dashboard tổng quan: quỹ phép, đơn gần đây, đơn chờ duyệt, thông báo.
-- Đăng ký nghỉ phép: chọn loại nghỉ, khoảng ngày, nửa ngày, lý do, đính kèm; tính số ngày công tự động theo lịch làm việc + ngày lễ.
-- Đăng ký OT: chọn ngày, khung giờ, loại OT (ngày thường/cuối tuần/ngày lễ), tính số giờ và hệ số.
-- Theo dõi trạng thái đơn, timeline duyệt, huỷ đơn khi còn chờ.
-- Lịch tháng: nghỉ phép đã duyệt + OT trên lưới lịch; quỹ phép theo năm; thông báo; hồ sơ cá nhân (đổi ảnh, mật khẩu).
-
-**Quản lý / Trưởng nhóm**
-- Hộp duyệt: danh sách đơn chờ, xem chi tiết chuỗi duyệt, phê duyệt hoặc từ chối kèm lý do.
-- Trang Team: nhân sự trực thuộc, đơn chờ, giờ OT trong tháng.
-
-**HR / Admin**
-- Nhân sự (tạo/sửa/khoá tài khoản, reset mật khẩu, gán vai trò–phòng ban–quản lý).
-- Phòng ban dạng cây (4 cấp: Tập đoàn → Khối/Ban → Phòng → Nhóm): thu gọn/mở rộng từng nhánh, tìm kiếm giữ nguyên cấp trên, lọc trạng thái, đổi thứ tự bằng nút mũi tên và thêm đơn vị trực thuộc ngay trên nhánh.
-- Danh mục loại nghỉ phép (màu, ngày mặc định, trừ quỹ, bắt buộc tệp, có lương).
-- Ngày lễ theo năm.
-- Quỹ phép: tổng hợp toàn công ty (quỹ phép, thâm niên, đã dùng %, còn lại = quỹ phép + thâm niên − đã dùng, số người sắp hết quỹ, chưa khởi tạo), khởi tạo theo năm, thâm niên (không reset vào tháng 3) tách riêng khỏi quỹ phép, lọc theo trạng thái quỹ (còn/sắp hết/đã hết/chưa khởi tạo) và sắp xếp theo mức còn lại hoặc mức sử dụng, **cộng/trừ nhanh ngày phép cho bất kỳ nhân sự** với nút chọn nhanh và xem trước số ngày sau điều chỉnh (có lý do, ghi audit log và gửi thông báo), điều chỉnh thủ công từng chỉ số.
-- Import / xuất CSV cho nhân sự, cơ cấu phòng ban, quỹ phép, loại nghỉ, ngày lễ, vai trò & quyền. Quỹ phép có thêm nút **Tải file mẫu CSV** ngay trong hộp import.
-- Ma trận phân quyền theo vai trò.
-- Cấu hình hệ thống (thông tin công ty, chính sách nghỉ, hệ số OT).
-- Audit log: lọc theo từ khoá, phân hệ, khoảng ngày.
-
-**Báo cáo**
-- Tab Nghỉ phép / OT, lọc theo năm–tháng–phòng ban–trạng thái–loại nghỉ.
-- Biểu đồ theo tháng, phân bổ theo phòng ban, theo loại nghỉ; xuất CSV (quyền `report.export`).
-
----
-
-## 7. Cấu trúc chính
-
-```
-app/
-├─ Http/Controllers/            # Auth, Dashboard, Leave, Overtime, Approval, Calendar,
-│                               # Team, Balance, Notification, Profile, Report, Admin/*
-├─ Models/                      # User, Role, Permission, Department, LeaveType, LeaveRequest,
-│                               # LeaveBalance, OvertimeRequest, Approval, Holiday, Setting,
-│                               # AppNotification, AuditLog
-├─ Services/                    # ApprovalService (buildChain, approve/reject), AuditLogger
-config/permissions.php          # Định nghĩa quyền + ma trận mặc định theo vai trò
-database/migrations|seeders/    # Schema + dữ liệu demo (22 nhân sự, 13 đơn vị, đơn mẫu)
-resources/views/                # layouts, partials (icons), auth, dashboard, leave, overtime,
-│                               # approvals, calendar, team, balances, notifications,
-│                               # profile, reports, admin/*
-public/css/app.css              # Design system (Everland navy/blue)
-public/js/app.js                # Sidebar, modal, dropdown, confirm, tính ngày/giờ, sort, filter
-routes/web.php                  # Toàn bộ route có middleware auth + can:
+```powershell
+php artisan test
+php artisan route:list
+php artisan schedule:list
+php artisan optimize:clear
 ```
 
----
+Không chạy lệnh `migrate:fresh` trên dữ liệu cần giữ. Sao lưu database trước khi migration hoặc triển khai.
 
-## 8. Lệnh hữu ích
+## Cấu trúc chính
 
-```bash
-php artisan migrate:fresh --seed   # Reset sạch DB và nạp lại dữ liệu demo (tài khoản demo dùng mật khẩu Everland@123)
-php artisan test                   # Chạy test (nếu có)
-php artisan route:list             # Xem toàn bộ route + middleware quyền
-php artisan optimize:clear         # Xoá cache config/route/view
+```text
+app/Console/Commands/   Lệnh Artisan và các tác vụ định kỳ
+app/Http/Controllers/   Xử lý HTTP và các màn hình quản trị
+app/Models/             Eloquent models
+app/Services/           Nghiệp vụ duyệt, quỹ phép, tính ngày/giờ, file và audit
+config/permissions.php  Danh sách quyền và quyền mặc định theo vai trò
+database/migrations/    Schema và các thay đổi database
+database/seeders/       Danh mục, tài khoản và dữ liệu demo
+resources/              CSS/JS nguồn và Blade views
+routes/web.php          Routes web
+routes/console.php      Lệnh và lịch chạy định kỳ
 ```
 
----
+Tài liệu kiến trúc và luồng xử lý chi tiết hơn: [`docs/HE_THONG.md`](docs/HE_THONG.md).
 
-## 9. Lưu ý khi triển khai
+## Triển khai
 
-- Đổi `APP_URL`, `APP_ENV=production`, `APP_DEBUG=false` trong `.env`.
-- Đặt mật khẩu MySQL thay vì `root` trống; đổi mật khẩu hai tài khoản quản trị (`hethongnghiphep@everland.vn`, `hr@everland.vn`).
-- Ứng dụng ghi file vào `storage/logs` và `public/uploads/attachments` → cần quyền ghi.
-- Không commit file `.env` lên kho mã nguồn.
+- Đặt `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` và thông tin database phù hợp môi trường.
+- Trỏ web server vào `public/`; cấp quyền ghi cần thiết cho `storage/` và `public/uploads/attachments/`.
+- Cấu hình SMTP nếu cần gửi email; thiết lập backup database và lịch chạy Laravel Scheduler.
+- Không commit `.env` hoặc dữ liệu chứa thông tin xác thực.

@@ -40,7 +40,7 @@ class PurgeRecordsTest extends TestCase
         $this->employee = $this->makeUser('employee@test.vn', $employeeRole, 'Nhân viên');
 
         $this->leaveType = LeaveType::create([
-            'code'                => 'AL',
+            'code'                => 'CL',
             'name'                => 'Phép năm',
             'color'               => '#2f6bff',
             'default_days'        => 12,

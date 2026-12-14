@@ -45,7 +45,7 @@ class CalendarExportTest extends TestCase
         $this->employee->update(['employee_code' => 'NV001', 'department_id' => $department->id]);
 
         $this->leaveType = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,
@@ -83,12 +83,12 @@ class CalendarExportTest extends TestCase
 
         $this->assertSame('Nhân viên Nam', $employeeRow[2]);
         $this->assertSame('Phòng Kỹ thuật', $employeeRow[3]);
-        $this->assertSame('1 (AL)', $employeeRow[4 + 9]);
-        $this->assertSame('1 (AL)', $employeeRow[4 + 10]);
+        $this->assertSame('1 (CL)', $employeeRow[4 + 9]);
+        $this->assertSame('1 (CL)', $employeeRow[4 + 10]);
         $this->assertSame('', (string) $employeeRow[4 + 8]);
         $this->assertSame('', (string) $employeeRow[4 + 11]);
         $this->assertSame(2.0, (float) $employeeRow[35]);
-        $this->assertSame('2 (AL)', $employeeRow[36]);
+        $this->assertSame('2 (CL)', $employeeRow[36]);
     }
 
     public function test_export_uses_borders_and_dark_header_fill(): void
@@ -139,11 +139,11 @@ class CalendarExportTest extends TestCase
         $employeeRow = $this->rowFor($rows, 'NV001');
 
         $this->assertSame('', (string) $employeeRow[4 + 11]);
-        $this->assertSame('1 (AL)', $employeeRow[4 + 12]);
-        $this->assertSame('0.5 (AL)', $employeeRow[4 + 13]);
-        $this->assertSame('0.5 (AL)', $employeeRow[4 + 16]);
+        $this->assertSame('1 (CL)', $employeeRow[4 + 12]);
+        $this->assertSame('0.5 (CL)', $employeeRow[4 + 13]);
+        $this->assertSame('0.5 (CL)', $employeeRow[4 + 16]);
         $this->assertSame(2.0, (float) $employeeRow[35]);
-        $this->assertSame('2 (AL)', $employeeRow[36]);
+        $this->assertSame('2 (CL)', $employeeRow[36]);
     }
 
     public function test_export_respects_scope_for_users_without_view_all(): void

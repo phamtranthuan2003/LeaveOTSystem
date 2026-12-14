@@ -325,7 +325,7 @@ class ReportController extends Controller
         $cutoff = $filters['month'] ?: 12;
         $scopedIds = $this->scopedUserIds($actor);
 
-        $alType = LeaveType::annual()
+        $annualType = LeaveType::annual()
             ?? LeaveType::query()->where('deduct_balance', true)->orderBy('id')->first();
 
         $users = User::query()
@@ -339,9 +339,9 @@ class ReportController extends Controller
             ->get();
 
         $monthly = [];
-        if ($alType) {
+        if ($annualType) {
             $leaves = LeaveRequest::query()
-                ->where('leave_type_id', $alType->id)
+                ->where('leave_type_id', $annualType->id)
                 ->whereYear('start_date', $year)
                 ->where('status', 'approved')
                 ->whereHas('user', fn ($query) => $query->excludingAdminAndHr())
@@ -356,10 +356,10 @@ class ReportController extends Controller
             }
         }
 
-        $balances = $alType
+        $balances = $annualType
             ? LeaveBalance::query()
                 ->where('year', $year)
-                ->where('leave_type_id', $alType->id)
+                ->where('leave_type_id', $annualType->id)
                 ->get()
                 ->keyBy('user_id')
             : collect();

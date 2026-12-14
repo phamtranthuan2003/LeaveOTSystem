@@ -28,7 +28,7 @@ class BalanceAdjustTest extends TestCase
         $this->employee = $this->makeUser('employee', 'Nhân viên A');
 
         $this->leaveType = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,
@@ -73,13 +73,13 @@ class BalanceAdjustTest extends TestCase
 
     public function test_admin_can_grant_days_to_another_leave_type_from_the_balances_screen(): void
     {
-        $personal = LeaveType::create([
-            'code' => 'CL',
-            'name' => 'Nghỉ việc riêng có lương',
-            'color' => '#f59e0b',
-            'default_days' => 3,
+        $sickLeave = LeaveType::create([
+            'code' => 'SL',
+            'name' => 'Nghỉ ốm',
+            'color' => '#e5484d',
+            'default_days' => 10,
             'deduct_balance' => true,
-            'requires_attachment' => false,
+            'requires_attachment' => true,
             'is_paid' => true,
             'active' => true,
         ]);
@@ -88,23 +88,23 @@ class BalanceAdjustTest extends TestCase
             ->get(route('admin.balances.index', ['leave_type_id' => $this->leaveType->id]))
             ->assertOk()
             ->assertSee('data-grant-type', false)
-            ->assertSee('Nghỉ việc riêng có lương');
+            ->assertSee('Nghỉ ốm');
 
         $this->actingAs($this->admin)->post(route('admin.balances.adjust', $this->employee), [
-            'leave_type_id' => $personal->id,
+            'leave_type_id' => $sickLeave->id,
             'year' => now()->year,
             'days' => 2,
-            'note' => 'Cộng phép riêng có lương',
+            'note' => 'Cộng phép nghỉ ốm',
         ])->assertRedirect()->assertSessionHas('success');
 
         $balance = LeaveBalance::where([
             'user_id' => $this->employee->id,
-            'leave_type_id' => $personal->id,
+            'leave_type_id' => $sickLeave->id,
             'year' => now()->year,
         ])->first();
 
         $this->assertNotNull($balance);
-        $this->assertSame(5.0, (float) $balance->entitled_days);
+        $this->assertSame(12.0, (float) $balance->entitled_days);
     }
 
     public function test_cannot_subtract_more_than_current_entitlement(): void
@@ -166,28 +166,14 @@ class BalanceAdjustTest extends TestCase
         $this->assertSame(1.0, (float) $balance->entitled_days);
     }
 
-    public function test_cl_type_is_used_as_annual_leave_when_al_is_missing(): void
+    public function test_cl_type_is_used_as_annual_leave(): void
     {
-        LeaveBalance::where('leave_type_id', $this->leaveType->id)->delete();
-        $this->leaveType->delete();
-
-        $annual = LeaveType::create([
-            'code' => 'CL',
-            'name' => 'Nghỉ phép năm',
-            'color' => '#2f6bff',
-            'default_days' => 12,
-            'deduct_balance' => true,
-            'requires_attachment' => false,
-            'is_paid' => true,
-            'active' => true,
-        ]);
-
-        $this->assertSame($annual->id, LeaveType::annual()?->id);
+        $this->assertSame($this->leaveType->id, LeaveType::annual()?->id);
 
         $response = $this->actingAs($this->admin)->get(route('admin.balances.index'));
 
         $response->assertOk();
-        $this->assertSame($annual->id, $response->viewData('selectedType')?->id);
+        $this->assertSame($this->leaveType->id, $response->viewData('selectedType')?->id);
     }
 
     private function entitledDays(): float

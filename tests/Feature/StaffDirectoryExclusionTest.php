@@ -41,7 +41,7 @@ class StaffDirectoryExclusionTest extends TestCase
         $this->employee = $this->makeUser('Nhân viên Nam', 'employee@test.vn', 'NV001', $employeeRole->id);
 
         $this->leaveType = LeaveType::create([
-            'code' => 'AL',
+            'code' => 'CL',
             'name' => 'Phép năm',
             'color' => '#2f6bff',
             'default_days' => 12,

@@ -151,7 +151,7 @@ class ProbationLeavePolicyTest extends TestCase
 
     public function test_monthly_accrual_still_accrues_for_probation_and_employees(): void
     {
-        $this->artisan('leave:accrue-personal')->assertSuccessful();
+        $this->artisan('leave:accrue-annual')->assertSuccessful();
 
         $probation = $this->annualBalance($this->probation);
         $this->assertNotNull($probation);

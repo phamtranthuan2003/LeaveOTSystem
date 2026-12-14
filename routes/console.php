@@ -8,7 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('leave:accrue-personal')
+Schedule::command('leave:accrue-annual')
     ->dailyAt('00:05')
     ->timezone(config('app.timezone'))
     ->withoutOverlapping();
