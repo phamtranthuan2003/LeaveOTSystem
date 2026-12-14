@@ -83,6 +83,20 @@ class RoleManagementTest extends TestCase
         $this->assertTrue($role->permissions()->where('slug', 'calendar.view')->exists());
     }
 
+    public function test_admin_role_permissions_are_visible_checked_and_read_only(): void
+    {
+        $adminRole = Role::where('slug', 'admin')->firstOrFail();
+
+        $response = $this->actingAs($this->admin)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertSee('role-perms-'.$adminRole->id, false)
+            ->assertSee('toàn quyền hệ thống, chỉ xem')
+            ->assertDontSee('approval.override');
+
+        $this->assertMatchesRegularExpression('/value="records\.purge"\s+checked\s+disabled/', $response->getContent());
+    }
+
     public function test_role_edit_rejects_duplicate_names_and_protects_admin_role(): void
     {
         Role::create(['slug' => 'truong-ca', 'name' => 'Trưởng ca']);

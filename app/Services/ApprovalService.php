@@ -174,10 +174,10 @@ class ApprovalService
                 return ['ok' => false, 'message' => 'Bước duyệt này đã được xử lý.'];
             }
 
-            $isAdminOverride = $actor->isRole('admin') && $approval->approver_id !== $actor->id;
-            $isHrPeer = $approval->approver_role === 'hr' && $actor->isRole('hr');
+            $canApproveOutsideAssignment = $actor->isRole('admin', 'hr')
+                && $approval->approver_id !== $actor->id;
 
-            if ($approval->approver_id !== $actor->id && ! $isAdminOverride && ! $isHrPeer) {
+            if ($approval->approver_id !== $actor->id && ! $canApproveOutsideAssignment) {
                 return ['ok' => false, 'message' => 'Bạn không phải người duyệt của bước này.'];
             }
 
@@ -228,7 +228,7 @@ class ApprovalService
                 AuditLogger::log(
                     'approve_step',
                     $requestable->getMorphClass(),
-                    ($isAdminOverride ? 'Quản trị viên duyệt thay bước ' : 'Duyệt bước ')."{$approval->step} cho {$requestable->code}",
+                    ($canApproveOutsideAssignment ? 'HR/Admin duyệt thay bước ' : 'Duyệt bước ')."{$approval->step} cho {$requestable->code}",
                     $requestable
                 );
 
@@ -266,7 +266,7 @@ class ApprovalService
             AuditLogger::log(
                 'approve_final',
                 $requestable->getMorphClass(),
-                ($isAdminOverride ? 'Quản trị viên duyệt thay hoàn tất ' : 'Hoàn tất duyệt ').$requestable->code,
+                ($canApproveOutsideAssignment ? 'HR/Admin duyệt thay hoàn tất ' : 'Hoàn tất duyệt ').$requestable->code,
                 $requestable
             );
 
@@ -313,10 +313,10 @@ class ApprovalService
                 return ['ok' => false, 'message' => 'Bước duyệt này đã được xử lý.'];
             }
 
-            $isAdminOverride = $actor->isRole('admin') && $approval->approver_id !== $actor->id;
-            $isHrPeer = $approval->approver_role === 'hr' && $actor->isRole('hr');
+            $canApproveOutsideAssignment = $actor->isRole('admin', 'hr')
+                && $approval->approver_id !== $actor->id;
 
-            if ($approval->approver_id !== $actor->id && ! $isAdminOverride && ! $isHrPeer) {
+            if ($approval->approver_id !== $actor->id && ! $canApproveOutsideAssignment) {
                 return ['ok' => false, 'message' => 'Bạn không phải người duyệt của bước này.'];
             }
 
@@ -359,7 +359,7 @@ class ApprovalService
             AuditLogger::log(
                 'reject',
                 $requestable->getMorphClass(),
-                ($isAdminOverride ? 'Quản trị viên từ chối thay ' : 'Từ chối ')."{$requestable->code}: {$note}",
+                ($canApproveOutsideAssignment ? 'HR/Admin từ chối thay ' : 'Từ chối ')."{$requestable->code}: {$note}",
                 $requestable
             );
 
@@ -393,33 +393,24 @@ class ApprovalService
             return false;
         }
 
-        if ($actor->isRole('admin')) {
-            return true;
-        }
-
         $permission = $requestable instanceof LeaveRequest ? 'leave.approve' : 'ot.approve';
 
         if (! $actor->hasPermission($permission)) {
             return false;
         }
 
-        $current = $requestable->approvals()->where('status', 'pending')->orderBy('step')->first();
-
-        return $current !== null
-            && (int) $current->approver_id === (int) $actor->id
-            && $current->isFinalManagementStep();
+        return $actor->isRole('admin', 'hr');
     }
 
     /**
-     * Quản lý cấp cao nhất duyệt toàn bộ các cấp quản lý nhưng giữ bước HR chốt;
-     * quản trị viên duyệt toàn bộ chuỗi kể cả HR.
+     * HR và quản trị viên có thể duyệt toàn bộ các bước còn lại của một đơn đang chờ.
      */
     public function approveAll(Model $requestable, User $actor, ?string $note = null): array
     {
         $isAdmin = $actor->isRole('admin');
 
         if (! $this->canApproveAll($requestable, $actor)) {
-            return ['ok' => false, 'message' => 'Chỉ quản lý cấp cao nhất hoặc quản trị viên mới có quyền duyệt toàn bộ đơn.'];
+            return ['ok' => false, 'message' => 'Chỉ HR hoặc quản trị viên mới có thể duyệt toàn bộ chuỗi.'];
         }
 
         $mailContext = null;
@@ -430,7 +421,6 @@ class ApprovalService
             }
 
             $pending = $requestable->approvals()
-                ->with('approver.role')
                 ->where('status', 'pending')
                 ->orderBy('step')
                 ->get();
@@ -444,167 +434,61 @@ class ApprovalService
             $now = now();
             $skipNote = $note ?: ($isAdmin
                 ? 'Quản trị viên duyệt toàn bộ chuỗi.'
-                : 'Quản lý cấp cao nhất duyệt toàn bộ các cấp.');
+                : 'HR duyệt toàn bộ chuỗi.');
 
-            $markApproved = function (Approval $step) use ($actor, $now, $skipNote) {
+            foreach ($pending as $step) {
                 $step->update([
                     'status' => 'approved',
                     'note' => $skipNote,
                     'acted_at' => $now,
                     'acted_by' => $actor->id,
                 ]);
-            };
-
-            if ($isAdmin) {
-                foreach ($pending as $step) {
-                    $markApproved($step);
-                }
-
-                $requestable->update([
-                    'status' => 'approved',
-                    'decided_at' => $now,
-                    'current_step' => $requestable->total_steps ?: 1,
-                ]);
-
-                // Đơn mới đã trừ quỹ khi gửi; chỉ trừ bù cho đơn cũ tạo trước thay đổi.
-                $this->deductLeaveBalance($requestable);
-
-                $this->notify(
-                    $requester,
-                    'Đơn đã được duyệt hoàn tất',
-                    "{$requestable->code} ({$label}) đã được quản trị viên {$actor->name} duyệt toàn bộ chuỗi và hoàn tất.",
-                    $this->requestLink($requestable),
-                    'success'
-                );
-
-                AuditLogger::log(
-                    'approve_all',
-                    $requestable->getMorphClass(),
-                    "Quản trị viên duyệt toàn bộ {$requestable->code} ({$pending->count()} bước)",
-                    $requestable
-                );
-
-                $mailContext = [
-                    'event' => 'completed',
-                    'requester' => $requester,
-                    'approvedBy' => $actor,
-                    'byAdmin' => true,
-                ];
-
-                return ['ok' => true, 'message' => "Đã duyệt toàn bộ {$pending->count()} bước còn lại. Đơn đã hoàn tất."];
             }
 
-            $hrSteps = $pending->filter(fn (Approval $step) => $step->approver?->isRole('hr'));
-            $managementSteps = $pending->reject(fn (Approval $step) => $step->approver?->isRole('hr'));
+            $requestable->update([
+                'status' => 'approved',
+                'decided_at' => $now,
+                'current_step' => $requestable->total_steps ?: 1,
+            ]);
 
-            foreach ($managementSteps as $step) {
-                $markApproved($step);
-            }
-
-            if ($hrSteps->isEmpty()) {
-                $requestable->update([
-                    'status' => 'approved',
-                    'decided_at' => $now,
-                    'current_step' => $requestable->total_steps ?: 1,
-                ]);
-
-                $this->deductLeaveBalance($requestable);
-
-                $this->notify(
-                    $requester,
-                    'Đơn đã được duyệt hoàn tất',
-                    "{$requestable->code} đã được {$actor->name} duyệt toàn bộ các cấp và hoàn tất.",
-                    $this->requestLink($requestable),
-                    'success'
-                );
-
-                AuditLogger::log(
-                    'approve_all',
-                    $requestable->getMorphClass(),
-                    "Quản lý cấp cao nhất duyệt toàn bộ {$requestable->code} ({$managementSteps->count()} bước)",
-                    $requestable
-                );
-
-                $mailContext = [
-                    'event' => 'completed',
-                    'requester' => $requester,
-                    'approvedBy' => $actor,
-                    'byAdmin' => false,
-                ];
-
-                return ['ok' => true, 'message' => 'Đã duyệt toàn bộ các cấp và hoàn tất đơn.'];
-            }
-
-            $hrStep = $hrSteps->first();
-            $hr = $hrStep->approver;
-
-            $requestable->update(['current_step' => $hrStep->step]);
+            // Đơn mới đã trừ quỹ khi gửi; chỉ trừ bù cho đơn cũ tạo trước thay đổi.
+            $this->deductLeaveBalance($requestable);
 
             $this->notify(
                 $requester,
-                'Đơn đã được duyệt toàn bộ các cấp',
-                "{$requestable->code} đã được {$actor->name} duyệt toàn bộ các cấp. Đang chờ bộ phận HR duyệt chốt.",
+                'Đơn đã được duyệt hoàn tất',
+                "{$requestable->code} ({$label}) đã được {$actor->name} duyệt toàn bộ chuỗi và hoàn tất.",
                 $this->requestLink($requestable),
-                'info'
+                'success'
             );
-
-            foreach ($this->approvalRecipients($hr) as $recipient) {
-                $this->notify(
-                    $recipient,
-                    'Cần bạn duyệt chốt '.$label,
-                    "{$requestable->code} của {$requester->name} đã được {$actor->name} duyệt toàn bộ các cấp. Vui lòng duyệt chốt.",
-                    $this->requestLink($requestable),
-                    'approval'
-                );
-            }
 
             AuditLogger::log(
                 'approve_all',
                 $requestable->getMorphClass(),
-                "Quản lý cấp cao nhất duyệt toàn bộ các cấp {$requestable->code}, chờ HR chốt",
+                ($isAdmin ? 'Quản trị viên' : 'HR')." duyệt toàn bộ {$requestable->code} ({$pending->count()} bước)",
                 $requestable
             );
 
             $mailContext = [
-                'event' => 'to_hr',
                 'requester' => $requester,
                 'approvedBy' => $actor,
-                'pendingWith' => $hr,
+                'byAdmin' => $isAdmin,
             ];
 
-            return ['ok' => true, 'message' => 'Đã duyệt toàn bộ các cấp. Đơn đang chờ bộ phận HR duyệt chốt.'];
+            return ['ok' => true, 'message' => "Đã duyệt toàn bộ {$pending->count()} bước còn lại. Đơn đã hoàn tất."];
         });
 
         if ($result['ok'] && $mailContext) {
-            if ($mailContext['event'] === 'to_hr') {
-                $this->sendApprovalPendingEmails(
-                    $requestable,
-                    $mailContext['pendingWith'],
-                    $mailContext['approvedBy'],
-                    true
-                );
-
-                $this->sendStatusEmail(
-                    $requestable,
-                    $mailContext['requester'],
-                    'progressed',
-                    $mailContext['approvedBy'],
-                    $mailContext['pendingWith'],
-                    null,
-                    true
-                );
-            } else {
-                $this->sendStatusEmail(
-                    $requestable,
-                    $mailContext['requester'],
-                    'completed',
-                    $mailContext['approvedBy'],
-                    null,
-                    null,
-                    false,
-                    $mailContext['byAdmin']
-                );
-            }
+            $this->sendStatusEmail(
+                $requestable,
+                $mailContext['requester'],
+                'completed',
+                $mailContext['approvedBy'],
+                null,
+                null,
+                false,
+                $mailContext['byAdmin']
+            );
         }
 
         return $result;

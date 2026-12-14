@@ -264,7 +264,11 @@ class AdminCsvExportImportTest extends TestCase
         $this->assertSame(['Vai trò', 'Mã vai trò', 'Mô tả', 'Số tài khoản', 'Quyền (phân tách bằng dấu ;)'], $rows[1]);
         $hrRow = $this->findRow($rows, 'Nhân sự');
         $this->assertSame('balance.view.own', $hrRow[4]);
-        $this->assertSame('toàn quyền', $this->findRow($rows, 'Quản trị hệ thống')[4]);
+        $adminPermissions = collect(config('permissions.groups'))
+            ->flatMap(fn (array $permissions) => array_keys($permissions))
+            ->sort()
+            ->implode(';');
+        $this->assertSame($adminPermissions, $this->findRow($rows, 'Quản trị hệ thống')[4]);
 
         $invalid = implode("\n", [
             'Vai trò,Mã vai trò,Mô tả,Quyền (phân tách bằng dấu ;)',

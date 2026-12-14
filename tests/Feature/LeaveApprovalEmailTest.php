@@ -267,50 +267,24 @@ class LeaveApprovalEmailTest extends TestCase
         $this->assertSame('rejected', $leave->fresh()->status);
     }
 
-    public function test_highest_manager_can_approve_all_but_hr_must_still_approve(): void
+    public function test_highest_manager_cannot_approve_the_full_chain(): void
     {
-        Mail::fake();
-
         $this->submitLeave();
         $leave = LeaveRequest::firstOrFail();
 
         $this->approveNext($leave, $this->leader);
 
-        $directorApproval = $leave->fresh()->approvals()->where('status', 'pending')->firstOrFail();
+        $currentApproval = $leave->fresh()->approvals()->where('status', 'pending')->firstOrFail();
 
         $this->actingAs($this->manager)
-            ->post(route('approvals.approve-all', $directorApproval), [
-                'note' => 'Đồng ý toàn bộ, chuyển HR chốt.',
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
+            ->post(route('approvals.approve-all', $currentApproval))
+            ->assertForbidden();
 
-        $leave->refresh();
-        $hrApproval = $leave->approvals()->where('status', 'pending')->firstOrFail();
-
-        $this->assertSame('pending', $leave->status);
-        $this->assertSame($hrApproval->step, (int) $leave->current_step);
-        $this->assertSame($this->hr->id, $hrApproval->approver_id);
-        $this->assertSame(0, $leave->approvals()->where('status', 'pending')->where('step', '!=', $hrApproval->step)->count());
-
-        Mail::assertSent(ApprovalPendingMail::class, function (ApprovalPendingMail $mail) {
-            return $mail->hasTo($this->hr->email)
-                && $mail->approver->is($this->hr)
-                && $mail->approvedBy?->is($this->manager)
-                && $mail->approvedAllLevels;
-        });
-
-        Mail::assertSent(RequestStatusMail::class, function (RequestStatusMail $mail) {
-            return $mail->hasTo($this->employee->email)
-                && $mail->event === 'progressed'
-                && $mail->approvedBy?->is($this->manager)
-                && $mail->pendingWith?->is($this->hr)
-                && $mail->approvedAllLevels;
-        });
-
-        $this->approveNext($leave, $this->hr);
-
-        $this->assertSame('approved', $leave->fresh()->status);
+        $this->assertSame('pending', $leave->fresh()->status);
+        $this->assertSame(
+            $currentApproval->id,
+            $leave->fresh()->approvals()->where('status', 'pending')->firstOrFail()->id
+        );
     }
 
     public function test_regular_manager_cannot_approve_all(): void
@@ -353,6 +327,72 @@ class LeaveApprovalEmailTest extends TestCase
 
         Mail::assertNotSent(ApprovalPendingMail::class, function (ApprovalPendingMail $mail) {
             return $mail->hasTo($this->hr->email);
+        });
+    }
+
+    public function test_regular_approver_sees_the_request_only_when_its_step_is_current(): void
+    {
+        $this->submitLeave();
+        $leave = LeaveRequest::firstOrFail();
+        session()->forget('success');
+
+        $this->actingAs($this->manager)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertDontSee($leave->code);
+
+        $this->actingAs($this->manager)
+            ->get(route('leave.show', $leave))
+            ->assertForbidden();
+
+        $this->approveNext($leave, $this->leader);
+
+        $this->actingAs($this->manager)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertSee($leave->code);
+
+        $this->actingAs($this->manager)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Phê duyệt đơn');
+    }
+
+    public function test_hr_can_view_and_approve_the_full_chain(): void
+    {
+        Mail::fake();
+
+        $this->submitLeave();
+        $leave = LeaveRequest::firstOrFail();
+        $approval = $leave->approvals()->where('status', 'pending')->firstOrFail();
+
+        $this->actingAs($this->hr)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertSee($leave->code);
+
+        $this->actingAs($this->hr)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Duyệt toàn bộ chuỗi');
+
+        $this->actingAs($this->hr)
+            ->post(route('approvals.approve-all', $approval))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('approved', $leave->fresh()->status);
+        $this->assertDatabaseHas('approvals', [
+            'approvable_id' => $leave->id,
+            'acted_by' => $this->hr->id,
+            'status' => 'approved',
+        ]);
+
+        Mail::assertSent(RequestStatusMail::class, function (RequestStatusMail $mail) {
+            return $mail->hasTo($this->employee->email)
+                && $mail->event === 'completed'
+                && $mail->approvedBy?->is($this->hr)
+                && ! $mail->byAdmin;
         });
     }
 

@@ -30,7 +30,7 @@ class LeaveRequestEditTest extends TestCase
 
         $employeeRole = $this->makeRole('employee', ['leave.create', 'leave.view.own']);
         $staffRole = $this->makeRole('staff', ['leave.create', 'leave.view.own', 'leave.edit']);
-        $hrRole = $this->makeRole('hr', ['leave.view.all']);
+        $hrRole = $this->makeRole('hr', ['leave.view.all', 'leave.edit.all']);
         $adminRole = $this->makeRole('admin', []);
 
         $this->outsider = $this->makeUser('employee@test.vn', $employeeRole, 'Nhân viên');
@@ -105,9 +105,9 @@ class LeaveRequestEditTest extends TestCase
         $this->assertSame(2.0, $this->balanceOf($this->owner));
     }
 
-    public function test_hr_role_can_edit_any_leave_without_the_permission_tick(): void
+    public function test_hr_role_can_edit_any_leave_with_the_explicit_permission(): void
     {
-        $this->assertFalse($this->hrUser->hasPermission('leave.edit'));
+        $this->assertTrue($this->hrUser->hasPermission('leave.edit.all'));
         $leave = $this->makeLeave($this->owner);
 
         $this->actingAs($this->hrUser)
@@ -135,7 +135,7 @@ class LeaveRequestEditTest extends TestCase
         $this->assertSame(3.0, $leave->fresh()->total_days);
     }
 
-    public function test_edit_is_blocked_without_permission_or_hr_role(): void
+    public function test_edit_is_blocked_without_permission(): void
     {
         $leave = $this->makeLeave($this->owner);
 
@@ -191,7 +191,8 @@ class LeaveRequestEditTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('admin.roles.index'))
             ->assertOk()
-            ->assertSee('Chỉnh sửa đơn nghỉ phép');
+            ->assertSee('Chỉnh sửa đơn nghỉ phép')
+            ->assertSee('Chỉnh sửa đơn nghỉ phép của người khác');
     }
 
     private function payload(int $days): array

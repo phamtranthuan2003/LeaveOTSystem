@@ -99,11 +99,6 @@ class User extends Authenticatable
         return $this->role !== null && in_array($this->role->slug, $slugs, true);
     }
 
-    public function canPurgeRecords(): bool
-    {
-        return $this->isRole('admin');
-    }
-
     public function isProbation(): bool
     {
         return $this->isRole(self::ROLE_PROBATION);

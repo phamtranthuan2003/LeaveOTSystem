@@ -602,15 +602,12 @@ class LeaveRequestController extends Controller
 
         $leave->load(['user.department', 'user.manager', 'leaveType', 'handover', 'approvals.approver.role', 'approvals.approver.department', 'approvals.actor']);
 
-        $isAdmin = $user->isRole('admin');
+        $hasFullApprovalAccess = $user->isRole('admin', 'hr');
         $currentApproval = $leave->approvals->firstWhere('status', 'pending');
-        $isHrPeer = $currentApproval !== null
-            && $currentApproval->approver_role === 'hr'
-            && $user->isRole('hr');
 
         $canApprove = $leave->status === 'pending'
             && $currentApproval
-            && ($isAdmin || $currentApproval->approver_id === $user->id || $isHrPeer)
+            && ($hasFullApprovalAccess || $currentApproval->approver_id === $user->id)
             && $user->hasPermission('leave.approve');
 
         $canApproveAll = $currentApproval !== null && $approvals->canApproveAll($leave, $user);
@@ -663,7 +660,7 @@ class LeaveRequestController extends Controller
             return false;
         }
 
-        if ($user->isRole('admin', 'hr')) {
+        if ($user->hasPermission('leave.edit.all')) {
             return true;
         }
 
@@ -672,7 +669,7 @@ class LeaveRequestController extends Controller
 
     protected function authorizeEditScope(User $user, LeaveRequest $leave): void
     {
-        if ($user->isRole('admin', 'hr')) {
+        if ($user->hasPermission('leave.edit.all')) {
             return;
         }
 
@@ -693,19 +690,34 @@ class LeaveRequestController extends Controller
 
     protected function authorizeView(User $user, LeaveRequest $leave): void
     {
-        if ($user->id === $leave->user_id || $user->hasPermission('leave.view.all')) {
+        if ($user->id === $leave->user_id
+            || $user->hasPermission('leave.view.all')
+            || ($user->isRole('admin', 'hr') && $user->hasPermission('leave.approve'))) {
             return;
         }
 
-        if ($leave->approvals()->where('approver_id', $user->id)->exists()) {
+        if ($leave->status === 'pending' && $leave->approvals()
+            ->where('approver_id', $user->id)
+            ->where('status', 'pending')
+            ->where('step', $leave->current_step)
+            ->exists()) {
             return;
         }
 
-        if ($user->isRole('hr') && $leave->approvals()->where('approver_role', 'hr')->exists()) {
+        if ($leave->status !== 'pending'
+            && $leave->approvals()->where('approver_id', $user->id)->exists()) {
             return;
         }
 
-        if ($user->hasPermission('leave.approve') && in_array($leave->user_id, $user->teamIds(), true)) {
+        if ($leave->status !== 'pending'
+            && $user->isRole('hr')
+            && $leave->approvals()->where('approver_role', 'hr')->exists()) {
+            return;
+        }
+
+        if ($leave->status !== 'pending'
+            && $user->hasPermission('leave.approve')
+            && in_array($leave->user_id, $user->teamIds(), true)) {
             return;
         }
 

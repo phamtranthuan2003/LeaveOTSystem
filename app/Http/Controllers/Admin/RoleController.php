@@ -126,12 +126,17 @@ class RoleController extends Controller
     {
         $roles = Role::with('permissions')->withCount('users')->orderBy('id')->get();
 
+        $adminPermissions = collect(config('permissions.groups'))
+            ->flatMap(fn (array $permissions) => array_keys($permissions))
+            ->sort()
+            ->implode(';');
+
         $rows = $roles->map(fn (Role $role) => [
             $role->name,
             $role->slug,
             (string) ($role->description ?? ''),
             $role->users_count,
-            $role->slug === 'admin' ? 'toàn quyền' : $role->permissions->pluck('slug')->sort()->implode(';'),
+            $role->slug === 'admin' ? $adminPermissions : $role->permissions->pluck('slug')->sort()->implode(';'),
         ]);
 
         return ExcelFile::export(

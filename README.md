@@ -12,10 +12,10 @@
 
 ## Chức năng
 
-- Đăng nhập và phân quyền theo vai trò; quyền mặc định được khai báo trong `config/permissions.php` và có thể quản lý từ trang quản trị.
+- Đăng nhập và phân quyền theo vai trò; toàn bộ quyền, kể cả quyền xoá nhật ký và duyệt vượt cấp, được khai báo trong `config/permissions.php` và hiển thị tại màn vai trò. Admin luôn toàn quyền; quyền mặc định được khai báo theo từng vai trò.
 - Tạo, theo dõi, chỉnh sửa hoặc huỷ đơn nghỉ; các nhóm đơn gồm nghỉ phép, đi muộn/về sớm, đi công tác và quên chấm công. Danh mục loại nghỉ có thể cấu hình.
 - Đăng ký OT theo ngày và khung giờ; loại ngày, số giờ và hệ số được tính dựa trên lịch/ngày lễ và cấu hình hệ thống.
-- Duyệt nhiều cấp theo quan hệ quản lý của nhân sự; HR được thêm làm bước cuối cho đơn nghỉ và OT của nhân sự không thuộc HR. Quản lý cấp cao nhất có thể duyệt các bước quản lý còn lại; admin có thể duyệt thay hoặc duyệt toàn bộ chuỗi.
+- Duyệt nhiều cấp theo quan hệ quản lý của nhân sự; HR và admin có thể xem, duyệt thay và duyệt toàn bộ chuỗi. Các vai trò khác chỉ thấy đơn ở bước đang được phân công.
 - Quỹ phép cá nhân và toàn công ty: khởi tạo, cộng phép định kỳ, chuyển phép theo cấu hình, điều chỉnh và ghi nhật ký.
 - Lịch nghỉ/OT, thông báo trong ứng dụng, email, báo cáo, audit log.
 - Quản trị nhân sự, phòng ban dạng cây, loại nghỉ, ngày lễ, vai trò/quyền và cấu hình.
@@ -109,7 +109,7 @@ Phép năm và nghỉ việc có lương dùng chung một loại phép duy nh�
 
 ## Database của workspace hiện tại
 
-Đã kiểm tra kết nối Laravel trực tiếp ngày 14/12/2026: workspace đang dùng MySQL database `leave_ot_system`. Database có 106 tài khoản đang hoạt động, 8 vai trò, 35 đơn vị (level sâu nhất là 3), 8 loại nghỉ và chưa có đơn nghỉ/OT. Trước thay đổi mã phép, 35 migration đã chạy; migration mới hợp nhất AL/CL hiện đang **Pending** và chưa được áp dụng lên database này. Database hiện tại đã dùng `CL` cho phép năm. Sao lưu database trước khi chạy `php artisan migrate` trên môi trường có dữ liệu.
+Đã kiểm tra kết nối Laravel trực tiếp ngày 14/12/2026: workspace đang dùng MySQL database `leave_ot_system`. Database có 106 tài khoản đang hoạt động, 8 vai trò, 35 đơn vị (level sâu nhất là 3), 8 loại nghỉ và chưa có đơn nghỉ/OT. Có 35 migration đã chạy; migration hợp nhất AL/CL và migration bổ sung quyền tường minh hiện đang **Pending** và chưa được áp dụng lên database này. Database hiện tại đã dùng `CL` cho phép năm. Sao lưu database trước khi chạy `php artisan migrate` trên môi trường có dữ liệu.
 
 ## Kiểm tra và lệnh hữu ích
 

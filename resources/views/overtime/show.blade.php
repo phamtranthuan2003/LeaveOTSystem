@@ -216,13 +216,11 @@
                         </form>
                         @if ($canApproveAll)
                             <form method="POST" action="{{ route('approvals.approve-all', $currentApproval) }}" class="mt-8"
-                                  data-confirm="{{ auth()->user()?->isRole('admin')
-                                      ? 'Duyệt toàn bộ các bước còn lại của đơn ' . $overtime->code . '?'
-                                      : 'Duyệt toàn bộ các cấp còn lại và hoàn tất đơn ' . $overtime->code . '?' }}">
+                                  data-confirm="Duyệt toàn bộ các bước còn lại của đơn {{ $overtime->code }}?">
                                 @csrf
                                 <button type="submit" class="btn btn-navy btn-block">
                                     <svg class="icon"><use href="#i-layers"></use></svg>
-                                    {{ auth()->user()?->isRole('admin') ? 'Duyệt toàn bộ chuỗi' : 'Duyệt toàn bộ các cấp' }}
+                                    Duyệt toàn bộ chuỗi
                                 </button>
                             </form>
                         @endif

@@ -46,7 +46,7 @@ C:/xampp/php/php.exe artisan optimize:clear
 
 Đối chiếu ngày 14/12/2026: hai `.env` có cùng cấu hình `DB_*`; các file nghiệp vụ trọng yếu được so sánh cũng giống nhau. Kết nối của workspace đang là MySQL `leave_ot_system`. `.env.example` của dự án lại mặc định SQLite, nên cần phân biệt cấu hình mẫu này với database đang dùng trên máy.
 
-Snapshot database local tại ngày đối chiếu: 106 user active, 8 role, 35 phòng ban (level sâu nhất hiện là 3), 8 loại nghỉ, chưa có đơn nghỉ/OT. Trước thay đổi mã phép, 35 migration đã chạy; migration hợp nhất AL/CL mới hiện Pending và chưa áp dụng lên database này. Dữ liệu thực tế có thể đổi và không phải dữ liệu seed cố định. DB hiện có thêm role tuỳ chỉnh ngoài 6 role được khai báo trong `config/permissions.php`.
+Snapshot database local tại ngày đối chiếu: 106 user active, 8 role, 35 phòng ban (level sâu nhất hiện là 3), 8 loại nghỉ, chưa có đơn nghỉ/OT. Có 35 migration đã chạy; migration hợp nhất AL/CL và migration bổ sung quyền tường minh hiện Pending và chưa áp dụng lên database này. Dữ liệu thực tế có thể đổi và không phải dữ liệu seed cố định. DB hiện có thêm role tuỳ chỉnh ngoài 6 role được khai báo trong `config/permissions.php`.
 
 ---
 
@@ -99,18 +99,19 @@ Blade views (resources/views/...)
 
 - Mỗi user có `role_id` → `roles.slug`.
 - Quyền nằm ở bảng `permissions.slug`; liên kết nhiều-nhiều qua `permission_role`.
-- `config/permissions.php` chia quyền thành 9 nhóm và khai báo quyền mặc định cho từng vai trò.
+- `config/permissions.php` là danh mục đầy đủ các quyền, chia thành 9 nhóm và khai báo quyền mặc định cho từng vai trò.
 - `AppServiceProvider::boot()` duyệt `permissions.groups` và tạo Gate cho từng slug:
 
 ```php
 Gate::define($permission, fn (User $user) => $user->hasPermission($permission));
 ```
 
-- `Gate::define('records.purge', ...)` chỉ admin.
 - `User::hasPermission()`:
   - Không có role → `false`.
   - Role `admin` → luôn `true`.
   - Còn lại → kiểm tra bảng `permissions` của role.
+- `leave.approve`/`ot.approve` cho phép vai trò thông thường duyệt loại đơn tương ứng khi đến bước được phân công. HR và admin có quyền xem toàn bộ hàng chờ, duyệt thay và duyệt hết chuỗi; không có quyền vượt cấp có thể gán riêng qua ma trận.
+- `leave.edit.all` và `records.purge` được khai báo trong ma trận; HR mặc định được sửa đơn của người khác, còn admin có mọi quyền. Ma trận hiển thị toàn bộ quyền admin ở chế độ chỉ xem.
 - Kiểm tra 3 lớp:
   1. Middleware route `->middleware('can:...')`.
   2. Blade `@can` để ẩn/hiện nút.
@@ -122,7 +123,7 @@ Gate::define($permission, fn (User $user) => $user->hasPermission($permission));
 |---|---|---|
 | `admin` | Quản trị hệ thống | Toàn quyền, bỏ qua mọi kiểm tra quyền |
 | `director` | Ban Giám đốc | Duyệt, xem toàn bộ đơn, báo cáo, audit, xem nhân sự |
-| `hr` | Nhân sự | Quản trị nhân sự/phòng ban/danh mục/quỹ phép/báo cáo/audit; bước duyệt chốt cho đơn của nhân sự không thuộc HR |
+| `hr` | Nhân sự | Quản trị nhân sự/phòng ban/danh mục/quỹ phép/báo cáo/audit; sửa đơn nghỉ của người khác; có thể duyệt toàn bộ chuỗi |
 | `manager` | Trưởng phòng/khối | Duyệt đơn, báo cáo |
 | `leader` | Trưởng nhóm | Duyệt đơn |
 | `employee` | Nhân viên | Tạo/huỷ đơn của mình, xem lịch/quỹ phép cá nhân |
@@ -319,8 +320,7 @@ Bước HR là **bước chung**: mọi tài khoản HR active đều thấy, nh
 1. Khoá dòng approval (`lockForUpdate`).
 2. Cho phép nếu:
    - Đúng `approver_id`; hoặc
-   - Là admin (duyệt thay, lưu `acted_by`); hoặc
-   - Là HR và bước hiện tại là bước HR.
+   - Là HR hoặc admin (duyệt thay, lưu `acted_by`).
 3. Kiểm tra đơn còn `pending` và đây đúng là bước đang chờ.
 4. Đánh dấu bước hiện tại `approved`.
 5. Nếu còn bước:
@@ -500,8 +500,8 @@ Nhóm `/admin` (name prefix `admin.`):
 | `/admin/settings` | GET | `Admin\SettingController@index` | `setting.view` |
 | `/admin/settings` | PUT | `Admin\SettingController@update` | `setting.update` |
 | `/admin/audit-logs` | GET | `Admin\AuditLogController@index` | `audit.view` |
-| `/admin/audit-logs` | DELETE | `Admin\AuditLogController@clear` | `records.purge` (admin) |
-| `/admin/audit-logs/{auditLog}` | DELETE | `Admin\AuditLogController@destroy` | `records.purge` (admin) |
+| `/admin/audit-logs` | DELETE | `Admin\AuditLogController@clear` | `records.purge` |
+| `/admin/audit-logs/{auditLog}` | DELETE | `Admin\AuditLogController@destroy` | `records.purge` |
 
 ---
 
@@ -557,8 +557,8 @@ Kết quả trả về `view('dashboard')`.
 | `show()` | Kiểm tra quyền xem; load quan hệ; tính `canApprove`, `canApproveAll`, `canCancel`, `canEdit` | `authorizeView`, `ApprovalService::canApproveAll` | `leave.show` |
 | `cancel()` | Gọi service huỷ | `ApprovalService::cancel` | Back |
 | `destroy()` | Xoá vĩnh viễn: hoàn quỹ, xoá approvals + đơn, xoá tệp, audit | `ApprovalService::deleteLeaveRequest`, `AttachmentStorage::path`, `AuditLogger` | Redirect `leave.index` |
-| `canEditLeave()` | Điều kiện hiển thị nút sửa: đơn pending chưa duyệt bước nào; admin/HR hoặc chủ đơn có `leave.edit` | `isLeaveEditable`, `approvals` | Bool |
-| `authorizeEditScope()` | Chặn người không phải chủ đơn (trừ admin/HR) | `hasPermission` | Abort 403 |
+| `canEditLeave()` | Điều kiện hiển thị nút sửa: đơn pending chưa duyệt bước nào; `leave.edit.all` sửa được đơn của người khác, còn `leave.edit` chỉ sửa đơn của mình | `isLeaveEditable`, `approvals` | Bool |
+| `authorizeEditScope()` | Chặn sửa đơn của người khác nếu thiếu `leave.edit.all` | `hasPermission` | Abort 403 |
 | `isLeaveEditable()` | `status = pending` và chưa có approval nào khác `pending` | `approvals` | Bool |
 | `authorizeView()` | Chủ đơn, người có `leave.view.all`, người từng là approver, HR của bước HR, hoặc quản lý có nhân viên trong `teamIds()` | `approvals`, `User::teamIds` | Abort 403 |
 
@@ -578,7 +578,7 @@ Kết quả trả về `view('dashboard')`.
 
 | Hàm | Việc làm | Gọi service/DB | View/Redirect |
 |---|---|---|---|
-| `index()` | Lấy approval `pending`; admin thấy tất cả, người khác chỉ bước của mình (HR thấy mọi bước HR); lọc theo đơn còn pending + đúng `current_step`; phân trang thủ công; thống kê hôm nay + lịch sử 8 dòng | `approvals`, `leave_requests`, `overtime_requests` | `approvals.index` |
+| `index()` | Lấy approval `pending`; HR/admin thấy toàn bộ, vai trò khác chỉ thấy bước hiện tại được phân công; lọc theo đơn còn pending + đúng `current_step`; phân trang thủ công; thống kê hôm nay + lịch sử 8 dòng | `approvals`, `leave_requests`, `overtime_requests` | `approvals.index` |
 | `approve()` | Kiểm tra quyền duyệt loại đơn; validate note; gọi service | `ApprovalService::approve` | Back |
 | `reject()` | Bắt buộc lý do ≥ 5 ký tự; gọi service | `ApprovalService::reject` | Back |
 | `approveAll()` | Kiểm tra `canApproveAll`; gọi service | `ApprovalService::canApproveAll/approveAll` | Back |
@@ -1031,7 +1031,7 @@ C:/xampp/php/php.exe artisan optimize:clear
 
 1. **Scheduler không tự chạy trên XAMPP**: xem mục 10.3. Đây là nguyên nhân phổ biến nhất khiến quỹ phép "không tự cộng".
 2. **Duyệt bước HR là bước chung**: bất kỳ HR active nào cũng duyệt được, không cố định `approver_id`. UI và service đều xử lý, nhưng khi viết báo cáo cần hiểu điều này.
-3. **Admin duyệt thay**: `approvals.approver_id` vẫn là người được phân công; người thực tế duyệt lưu ở `acted_by`. Màn hình timeline dùng `actor`.
+3. **Duyệt thay**: HR/admin có thể duyệt ngoài người được phân công; `approvals.approver_id` vẫn giữ người được phân công, người thực tế lưu ở `acted_by`. Vai trò khác chỉ xử lý bước đang đến lượt. Màn hình timeline dùng `actor`.
 4. **Trừ quỹ khi gửi đơn**: đơn mới bị trừ ngay lúc submit, không chờ duyệt. Vì vậy từ chối/huỷ phải hoàn quỹ. Đơn cũ trước thay đổi có thể `balance_deducted = false`; service có bước trừ bù khi duyệt xong.
 5. **Phép năm bắt đầu từ 1 ngày**: không phải `default_days`; `default_days` của loại phép năm chỉ dùng làm giới hạn/hiển thị tùy chỗ.
 6. **Thâm niên (`carried_over`) không reset** với phép năm; chỉ reset ngày được hưởng.

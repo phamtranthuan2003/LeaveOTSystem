@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Duyệt đơn')
-@section('subtitle', $isAdmin
-    ? 'Quản trị viên: xem và phê duyệt bất kỳ đơn nào đang chờ trong toàn công ty'
+@section('subtitle', $hasFullApprovalAccess
+    ? 'HR/Quản trị hệ thống: xem và duyệt toàn bộ đơn đang chờ trong công ty'
     : 'Phê duyệt nghỉ phép và OT theo đúng bước trong quy trình thác nước')
 
 @section('content')
@@ -19,7 +19,7 @@
             <span class="stat-icon amber"><svg class="icon"><use href="#i-clock"></use></svg></span>
             <div>
                 <div class="it-value">{{ $counts['all'] }}</div>
-                <div class="it-label">{{ $isAdmin ? 'Đơn chờ duyệt toàn công ty' : 'Đơn đang chờ bạn duyệt' }}</div>
+                <div class="it-label">{{ $hasFullApprovalAccess ? 'Đơn chờ duyệt toàn công ty' : 'Đơn đang chờ bạn duyệt' }}</div>
             </div>
         </div>
         <div class="info-tile">
@@ -62,7 +62,7 @@
                 </a>
             @endforeach
         </div>
-        <span class="text-sm muted">{{ $isAdmin ? 'Hiển thị toàn bộ đơn đang chờ duyệt trong công ty' : 'Hiển thị theo bước duyệt hiện tại của bạn' }}</span>
+        <span class="text-sm muted">{{ $hasFullApprovalAccess ? 'Hiển thị toàn bộ đơn đang chờ duyệt trong công ty' : 'Hiển thị theo bước duyệt hiện tại của bạn' }}</span>
     </div>
 
     @forelse ($approvals as $approval)
@@ -89,7 +89,7 @@
                     <div class="flex gap-8 items-center ml-auto flex-wrap">
                         <span class="badge badge-{{ $isLeaveDoc ? 'info' : 'orange' }} no-dot">{{ $isLeaveDoc ? ($doc->leaveType?->categoryLabel() ?? 'Nghỉ phép') : 'Đơn OT' }}</span>
                         <span class="badge badge-warning">Bước {{ $doc->current_step }}/{{ $doc->total_steps }}</span>
-                        @if ($isAdmin && $approval->approver_id !== $user->id)
+                        @if ($hasFullApprovalAccess && $approval->approver_id !== $user->id)
                             <span class="badge badge-muted no-dot">Người duyệt: {{ $approval->approver?->isRole('hr') ? 'Bộ phận HR' : ($approval->approver?->name ?? '—') }}</span>
                         @endif
                         <span class="chip">{{ $doc->code }}</span>
@@ -223,17 +223,13 @@
                     @endif
                 </div>
                 <div class="flex gap-8">
-                    @if ($isAdmin || $approval->isFinalManagementStep())
+                    @if ($hasFullApprovalAccess)
                         <form method="POST" action="{{ route('approvals.approve-all', $approval) }}"
-                              data-confirm="{{ $isAdmin
-                                  ? 'Duyệt toàn bộ các bước còn lại của ' . $doc->code . ' (kể cả HR)?'
-                                  : ($isLeaveDoc
-                                      ? 'Duyệt toàn bộ các cấp quản lý của ' . $doc->code . '? HR vẫn sẽ duyệt chốt.'
-                                      : 'Duyệt toàn bộ các cấp còn lại và hoàn tất ' . $doc->code . '?') }}">
+                              data-confirm="Duyệt toàn bộ các bước còn lại của {{ $doc->code }}?">
                             @csrf
                             <button type="submit" class="btn btn-navy btn-sm">
                                 <svg class="icon"><use href="#i-layers"></use></svg>
-                                {{ $isAdmin ? 'Duyệt toàn bộ' : 'Duyệt toàn bộ các cấp' }}
+                                Duyệt toàn bộ chuỗi
                             </button>
                         </form>
                     @endif
@@ -289,8 +285,8 @@
             <div class="card-body">
                 <div class="empty" style="padding: 54px 20px">
                     <div class="empty-icon"><svg class="icon"><use href="#i-check"></use></svg></div>
-                    <strong>{{ $isAdmin ? 'Không có đơn nào chờ duyệt trong công ty' : 'Không có đơn nào chờ bạn duyệt' }}</strong>
-                    <p>{{ $isAdmin ? 'Toàn bộ đơn nghỉ phép và OT trong công ty đã được xử lý xong.' : 'Bạn đã xử lý hết đơn trong hàng chờ. Đơn mới sẽ xuất hiện tại đây.' }}</p>
+                    <strong>{{ $hasFullApprovalAccess ? 'Không có đơn nào chờ duyệt trong công ty' : 'Không có đơn nào chờ bạn duyệt' }}</strong>
+                    <p>{{ $hasFullApprovalAccess ? 'Toàn bộ đơn nghỉ phép và OT trong công ty đã được xử lý xong.' : 'Bạn đã xử lý hết đơn trong hàng chờ. Đơn mới sẽ xuất hiện tại đây.' }}</p>
                     <div class="mt-16">
                         <a href="{{ route('calendar.index') }}" class="btn btn-outline btn-sm">
                             <svg class="icon"><use href="#i-calendar"></use></svg>

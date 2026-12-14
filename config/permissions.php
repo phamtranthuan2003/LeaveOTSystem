@@ -10,6 +10,7 @@ return [
             'leave.view.own'        => 'Xem đơn nghỉ của mình',
             'leave.cancel.own'      => 'Huỷ đơn nghỉ của mình',
             'leave.edit'            => 'Chỉnh sửa đơn nghỉ phép',
+            'leave.edit.all'        => 'Chỉnh sửa đơn nghỉ phép của người khác',
             'leave.delete'          => 'Xoá vĩnh viễn đơn nghỉ phép',
             'leave.approve'         => 'Duyệt đơn nghỉ phép',
             'leave.view.all'        => 'Xem toàn bộ đơn nghỉ phép',
@@ -67,6 +68,7 @@ return [
             'setting.view'          => 'Xem cấu hình hệ thống',
             'setting.update'        => 'Sửa cấu hình hệ thống',
             'audit.view'            => 'Xem nhật ký hoạt động',
+            'records.purge'         => 'Xoá bản ghi hoặc toàn bộ nhật ký hoạt động',
         ],
     ],
 
@@ -130,7 +132,7 @@ return [
             'department.view', 'department.create', 'department.update', 'department.toggle', 'department.delete',
             'leavetype.view', 'leavetype.create', 'leavetype.update', 'leavetype.toggle', 'leavetype.delete',
             'holiday.view', 'holiday.create', 'holiday.update', 'holiday.delete',
-            'report.view', 'report.export', 'audit.view',
+            'report.view', 'report.export', 'audit.view', 'leave.edit.all',
         ],
     ],
 ];

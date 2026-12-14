@@ -83,7 +83,7 @@ class PurgeRecordsTest extends TestCase
             ->assertDontSee('Xoá đơn');
     }
 
-    public function test_audit_purge_actions_are_rendered_for_admin_role_only(): void
+    public function test_audit_purge_actions_are_rendered_for_admin_and_hidden_without_permission(): void
     {
         $this->makeAuditLog('Bản ghi để kiểm tra giao diện');
 
@@ -121,13 +121,31 @@ class PurgeRecordsTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['id' => $log->id]);
     }
 
-    public function test_leave_delete_is_a_matrix_permission_while_audit_purge_is_not(): void
+    public function test_leave_delete_and_audit_purge_are_matrix_permissions(): void
     {
         $this->actingAs($this->admin)
             ->get(route('admin.roles.index'))
             ->assertOk()
             ->assertSee('leave.delete')
-            ->assertDontSee('records.purge');
+            ->assertSee('records.purge');
+    }
+
+    public function test_role_with_audit_purge_permission_can_delete_audit_history(): void
+    {
+        $this->makeAuditLog('Nhật ký có thể xoá theo quyền');
+        $this->grant($this->employee->role, 'records.purge');
+        $this->employee->unsetRelation('role');
+
+        $this->actingAs($this->employee)
+            ->get(route('admin.audit.index'))
+            ->assertOk()
+            ->assertSee('Xoá toàn bộ');
+
+        $this->actingAs($this->employee)
+            ->delete(route('admin.audit.clear'))
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('audit_logs', 0);
     }
 
     public function test_protected_account_can_delete_single_audit_log(): void

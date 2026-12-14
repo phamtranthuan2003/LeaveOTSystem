@@ -113,6 +113,10 @@
                                 <td>
                                     <div class="cell-actions">
                                         @if ($role->slug === 'admin')
+                                            <button type="button" class="btn btn-outline btn-sm" data-modal-open="#role-perms-{{ $role->id }}">
+                                                <svg class="icon"><use href="#i-eye"></use></svg>
+                                                Xem quyền
+                                            </button>
                                             <span class="badge badge-muted no-dot">Không thể sửa</span>
                                         @else
                                             @can('role.update')
@@ -151,7 +155,8 @@
         </div>
     </div>
 
-    @foreach ($editableRoles as $role)
+    @foreach ($roles as $role)
+        @php($isAdminRole = $role->slug === 'admin')
         @php($editingPerms = old('form_context') === 'perms:'.$role->id)
         <div class="modal" id="role-perms-{{ $role->id }}" data-perm-modal>
             <div class="modal-card wide perms-modal">
@@ -161,10 +166,10 @@
                     <input type="hidden" name="form_context" value="perms:{{ $role->id }}">
                     <div class="modal-head">
                         <div>
-                            <h3>Phân quyền · {{ $role->name }}</h3>
+                            <h3>{{ $isAdminRole ? 'Toàn quyền hệ thống' : 'Phân quyền' }} · {{ $role->name }}</h3>
                             <p>
-                                <b data-perm-count>{{ $role->permissions->count() }}</b>/{{ $counts['permissions'] }} quyền đang bật
-                                · áp dụng ngay cho {{ $role->users_count }} tài khoản
+                                <b data-perm-count>{{ $isAdminRole ? $counts['permissions'] : $role->permissions->count() }}</b>/{{ $counts['permissions'] }} quyền đang bật
+                                · {{ $isAdminRole ? 'toàn quyền hệ thống, chỉ xem' : 'áp dụng ngay cho '.$role->users_count.' tài khoản' }}
                             </p>
                         </div>
                         <button type="button" class="modal-close" data-modal-close aria-label="Đóng">
@@ -177,7 +182,7 @@
                             <input type="search" class="input" data-perm-search placeholder="Tìm quyền theo tên hoặc mã..." aria-label="Tìm quyền">
                         </div>
                         <label class="checkbox-row">
-                            <input type="checkbox" data-all-toggle @cannot('role.update') disabled @endcannot>
+                            <input type="checkbox" data-all-toggle @disabled($isAdminRole || auth()->user()->cannot('role.update'))>
                             Chọn tất cả
                         </label>
                     </div>
@@ -186,7 +191,7 @@
                             <section class="perms-group" data-perm-group>
                                 <div class="perms-group-head">
                                     <label class="checkbox-row">
-                                        <input type="checkbox" data-group-toggle @cannot('role.update') disabled @endcannot>
+                                        <input type="checkbox" data-group-toggle @disabled($isAdminRole || auth()->user()->cannot('role.update'))>
                                         <span>{{ $group }}</span>
                                     </label>
                                     <span class="text-xs muted">{{ count($permissions) }} quyền</span>
@@ -195,8 +200,8 @@
                                     @foreach ($permissions as $slug => $label)
                                         <label class="checkbox-row perms-item" data-perm-item data-label="{{ Str::lower(Str::ascii($label . ' ' . $slug)) }}">
                                             <input type="checkbox" name="permissions[]" value="{{ $slug }}"
-                                                   @checked($editingPerms ? in_array($slug, old('permissions', []), true) : $role->permissions->contains('slug', $slug))
-                                                   @cannot('role.update') disabled @endcannot>
+                                               @checked($isAdminRole || ($editingPerms ? in_array($slug, old('permissions', []), true) : $role->permissions->contains('slug', $slug)))
+                                               @disabled($isAdminRole || auth()->user()->cannot('role.update'))>
                                             <span>{{ $label }}</span>
                                         </label>
                                     @endforeach
@@ -206,14 +211,16 @@
                         <p class="perms-empty text-sm muted hidden" data-perm-empty>Không tìm thấy quyền nào khớp.</p>
                     </div>
                     <div class="modal-foot">
-                        <span class="text-xs muted perms-foot-note">Bỏ tích hết để thu hồi toàn bộ quyền của vai trò</span>
+                        <span class="text-xs muted perms-foot-note">{{ $isAdminRole ? 'Tài khoản quản trị hệ thống luôn có toàn bộ quyền' : 'Bỏ tích hết để thu hồi toàn bộ quyền của vai trò' }}</span>
                         <button type="button" class="btn btn-outline" data-modal-close>Đóng</button>
-                        @can('role.update')
-                            <button type="submit" class="btn btn-primary">
-                                <svg class="icon"><use href="#i-check"></use></svg>
-                                Lưu quyền
-                            </button>
-                        @endcan
+                        @if (! $isAdminRole)
+                            @can('role.update')
+                                <button type="submit" class="btn btn-primary">
+                                    <svg class="icon"><use href="#i-check"></use></svg>
+                                    Lưu quyền
+                                </button>
+                            @endcan
+                        @endif
                     </div>
                 </form>
             </div>

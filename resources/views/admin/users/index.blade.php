@@ -15,10 +15,10 @@
             <svg class="icon"><use href="#i-search"></use></svg>
             Gán quản lý trực tiếp
         </a>
-        <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-manager-import">
+        {{-- <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-manager-import">
             <svg class="icon"><use href="#i-users"></use></svg>
             Import quản lý trực tiếp
-        </button>
+        </button> --}}
     @endcan
     @can('user.create')
         <button type="button" class="btn btn-outline btn-sm" data-modal-open="#user-import">

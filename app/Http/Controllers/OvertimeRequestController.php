@@ -187,15 +187,12 @@ class OvertimeRequestController extends Controller
 
         $overtime->load(['user.department', 'user.manager', 'approvals.approver.role', 'approvals.approver.department', 'approvals.actor']);
 
-        $isAdmin = $user->isRole('admin');
+        $hasFullApprovalAccess = $user->isRole('admin', 'hr');
         $currentApproval = $overtime->approvals->firstWhere('status', 'pending');
-        $isHrPeer = $currentApproval !== null
-            && $currentApproval->approver_role === 'hr'
-            && $user->isRole('hr');
 
         $canApprove = $overtime->status === 'pending'
             && $currentApproval
-            && ($isAdmin || $currentApproval->approver_id === $user->id || $isHrPeer)
+            && ($hasFullApprovalAccess || $currentApproval->approver_id === $user->id)
             && $user->hasPermission('ot.approve');
 
         $canApproveAll = $currentApproval !== null && $approvals->canApproveAll($overtime, $user);
@@ -240,19 +237,34 @@ class OvertimeRequestController extends Controller
 
     protected function authorizeView(User $user, OvertimeRequest $overtime): void
     {
-        if ($user->id === $overtime->user_id || $user->hasPermission('ot.view.all')) {
+        if ($user->id === $overtime->user_id
+            || $user->hasPermission('ot.view.all')
+            || ($user->isRole('admin', 'hr') && $user->hasPermission('ot.approve'))) {
             return;
         }
 
-        if ($overtime->approvals()->where('approver_id', $user->id)->exists()) {
+        if ($overtime->status === 'pending' && $overtime->approvals()
+            ->where('approver_id', $user->id)
+            ->where('status', 'pending')
+            ->where('step', $overtime->current_step)
+            ->exists()) {
             return;
         }
 
-        if ($user->isRole('hr') && $overtime->approvals()->where('approver_role', 'hr')->exists()) {
+        if ($overtime->status !== 'pending'
+            && $overtime->approvals()->where('approver_id', $user->id)->exists()) {
             return;
         }
 
-        if ($user->hasPermission('ot.approve') && in_array($overtime->user_id, $user->teamIds(), true)) {
+        if ($overtime->status !== 'pending'
+            && $user->isRole('hr')
+            && $overtime->approvals()->where('approver_role', 'hr')->exists()) {
+            return;
+        }
+
+        if ($overtime->status !== 'pending'
+            && $user->hasPermission('ot.approve')
+            && in_array($overtime->user_id, $user->teamIds(), true)) {
             return;
         }
 
