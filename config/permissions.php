@@ -5,6 +5,9 @@ return [
         'Tổng quan' => [
             'dashboard.view'        => 'Xem bảng điều khiển',
         ],
+        'Phê duyệt' => [
+            'approval.override'     => 'Duyệt thay cho người được phân công (nghỉ phép / OT)',
+        ],
         'Nghỉ phép' => [
             'leave.create'          => 'Tạo đơn nghỉ phép',
             'leave.view.own'        => 'Xem đơn nghỉ của mình',
@@ -125,6 +128,7 @@ return [
         'hr' => [
             'dashboard.view', 'leave.create', 'leave.view.own', 'leave.cancel.own', 'leave.approve',
             'leave.view.all', 'ot.create', 'ot.view.own', 'ot.cancel.own', 'ot.approve', 'ot.view.all',
+            'approval.override',
             'ot.delete',
             'calendar.view', 'balance.view.own', 'balance.view.all',
             'balance.update', 'balance.adjust',

@@ -49,9 +49,9 @@ class LeaveApprovalEmailTest extends TestCase
             'ot.create', 'ot.view.own', 'ot.cancel.own',
         ]);
         $leaderRole = $this->makeRole('leader', ['leave.approve', 'ot.approve']);
-        $managerRole = $this->makeRole('manager', ['leave.approve', 'ot.approve']);
+        $managerRole = $this->makeRole('manager', ['leave.view.own', 'leave.approve', 'ot.approve']);
         $directorRole = $this->makeRole('director', ['leave.approve', 'ot.approve']);
-        $hrRole = $this->makeRole('hr', ['leave.approve', 'ot.approve']);
+        $hrRole = $this->makeRole('hr', ['leave.view.own', 'leave.approve', 'ot.approve', 'approval.override']);
         $adminRole = $this->makeRole('admin', []);
 
         $this->director = $this->makeUser('director@test.vn', $directorRole, 'Tổng Giám đốc');
@@ -342,6 +342,11 @@ class LeaveApprovalEmailTest extends TestCase
             ->assertDontSee($leave->code);
 
         $this->actingAs($this->manager)
+            ->get(route('leave.index', ['scope' => 'all']))
+            ->assertOk()
+            ->assertDontSee($leave->code);
+
+        $this->actingAs($this->manager)
             ->get(route('leave.show', $leave))
             ->assertForbidden();
 
@@ -358,16 +363,71 @@ class LeaveApprovalEmailTest extends TestCase
             ->assertSee('Phê duyệt đơn');
     }
 
+    public function test_role_with_approval_override_can_approve_another_approvers_current_step(): void
+    {
+        Mail::fake();
+        $this->submitLeave();
+        session()->forget('success');
+        $leave = LeaveRequest::firstOrFail();
+        $approval = $leave->approvals()->where('status', 'pending')->firstOrFail();
+        $delegateRole = $this->makeRole('approval_delegate', ['leave.approve', 'approval.override']);
+        $delegate = $this->makeUser('delegate@test.vn', $delegateRole, 'Người duyệt thay');
+
+        $this->actingAs($delegate)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertDontSee($leave->code);
+
+        $this->actingAs($delegate)
+            ->get(route('leave.index', ['scope' => 'all']))
+            ->assertOk()
+            ->assertSee($leave->code);
+
+        $this->actingAs($delegate)
+            ->get(route('leave.show', $leave))
+            ->assertOk()
+            ->assertSee('Duyệt đơn');
+
+        $this->actingAs($delegate)->post(route('approvals.approve', $approval))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $approval->refresh();
+        $this->assertSame('approved', $approval->status);
+        $this->assertSame($delegate->id, (int) $approval->acted_by);
+        $this->assertSame('pending', $leave->fresh()->status);
+    }
+
+    public function test_approver_without_override_cannot_approve_another_approvers_step(): void
+    {
+        $this->submitLeave();
+        $leave = LeaveRequest::firstOrFail();
+        $approval = $leave->approvals()->where('status', 'pending')->firstOrFail();
+
+        $this->actingAs($this->manager)
+            ->post(route('approvals.approve', $approval))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Bạn không phải người duyệt của bước này.');
+
+        $this->assertSame('pending', $approval->fresh()->status);
+    }
+
     public function test_hr_can_view_and_approve_the_full_chain(): void
     {
         Mail::fake();
 
         $this->submitLeave();
+        session()->forget('success');
         $leave = LeaveRequest::firstOrFail();
         $approval = $leave->approvals()->where('status', 'pending')->firstOrFail();
 
         $this->actingAs($this->hr)
             ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertDontSee($leave->code);
+
+        $this->actingAs($this->hr)
+            ->get(route('leave.index', ['scope' => 'all']))
             ->assertOk()
             ->assertSee($leave->code);
 
@@ -432,6 +492,7 @@ class LeaveApprovalEmailTest extends TestCase
 
         $leave = LeaveRequest::firstOrFail();
         $approval = $leave->approvals()->with('approver')->sole();
+        session()->forget('success');
 
         $this->assertSame('pending', $leave->status);
         $this->assertSame(1, $leave->total_steps);
@@ -442,8 +503,9 @@ class LeaveApprovalEmailTest extends TestCase
         $this->assertDatabaseHas('app_notifications', ['user_id' => $hr2->id, 'title' => 'Cần bạn duyệt đơn nghỉ phép']);
         $this->assertDatabaseHas('app_notifications', ['user_id' => $loner->id, 'title' => 'Đã gửi đơn nghỉ phép thành công']);
 
-        $this->assertSame(1, $hr2->pendingApprovalCount());
-        $this->actingAs($hr2)->get(route('approvals.index'))->assertOk()->assertSee($leave->code);
+        $this->assertSame(0, $hr2->pendingApprovalCount());
+        $this->actingAs($hr2)->get(route('approvals.index'))->assertOk()->assertDontSee($leave->code);
+        $this->actingAs($hr2)->get(route('leave.index', ['scope' => 'all']))->assertOk()->assertSee($leave->code);
         $this->actingAs($hr2)->get(route('leave.show', $leave))->assertOk()->assertSee('Phê duyệt đơn');
 
         $this->actingAs($hr2)

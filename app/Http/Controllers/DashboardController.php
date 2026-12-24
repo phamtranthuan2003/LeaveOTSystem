@@ -153,13 +153,7 @@ class DashboardController extends Controller
 
         if ($isApprover) {
             $pendingApprovals = Approval::with(['approvable.user'])
-                ->where(function ($q) use ($user) {
-                    $q->where('approver_id', $user->id);
-
-                    if ($user->isRole('hr')) {
-                        $q->orWhere('approver_role', 'hr');
-                    }
-                })
+                ->when(! $user->isRole('admin'), fn ($q) => $q->where('approver_id', $user->id))
                 ->where('status', 'pending')
                 ->latest()
                 ->get()

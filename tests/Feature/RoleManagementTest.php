@@ -6,6 +6,7 @@ use App\Models\LeaveType;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -92,7 +93,7 @@ class RoleManagementTest extends TestCase
             ->assertOk()
             ->assertSee('role-perms-'.$adminRole->id, false)
             ->assertSee('toàn quyền hệ thống, chỉ xem')
-            ->assertDontSee('approval.override');
+            ->assertSee('approval.override');
 
         $this->assertMatchesRegularExpression('/value="records\.purge"\s+checked\s+disabled/', $response->getContent());
     }
@@ -115,6 +116,31 @@ class RoleManagementTest extends TestCase
         ])->assertForbidden();
 
         $this->assertSame('Quản trị hệ thống', $adminRole->fresh()->name);
+    }
+
+    public function test_approval_override_permission_can_be_assigned_to_a_role(): void
+    {
+        $role = $this->createRoleWithPermissions('hr_delegate', 'HR duyệt thay', []);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertSee('value="approval.override"', false);
+
+        $this->actingAs($this->admin)->put(route('admin.roles.update', $role), [
+            'permissions' => ['approval.override'],
+        ])->assertRedirect(route('admin.roles.index'));
+
+        $this->assertTrue($role->permissions()->where('slug', 'approval.override')->exists());
+    }
+
+    public function test_role_permission_seeder_grants_approval_override_to_hr(): void
+    {
+        app(RolePermissionSeeder::class)->run();
+
+        $hrRole = Role::where('slug', 'hr')->firstOrFail();
+
+        $this->assertTrue($hrRole->permissions()->where('slug', 'approval.override')->exists());
     }
 
     public function test_non_admin_cannot_create_or_update_roles(): void

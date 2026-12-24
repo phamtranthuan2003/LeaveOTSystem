@@ -17,7 +17,7 @@ class ApprovalController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $hasFullApprovalAccess = $user->isRole('admin', 'hr');
+        $isAdmin = $user->isRole('admin');
         $canLeave = $user->hasPermission('leave.approve');
         $canOvertime = $user->hasPermission('ot.approve');
 
@@ -29,7 +29,7 @@ class ApprovalController extends Controller
             ->where('status', 'pending')
             ->latest();
 
-        if (! $hasFullApprovalAccess) {
+        if (! $isAdmin) {
             $pendingQuery->where('approver_id', $user->id);
         }
 
@@ -81,7 +81,7 @@ class ApprovalController extends Controller
             ->get();
 
         return view('approvals.index', compact(
-            'user', 'hasFullApprovalAccess', 'typeFilter', 'counts', 'approvals', 'approvedToday', 'rejectedToday', 'history'
+            'user', 'isAdmin', 'typeFilter', 'counts', 'approvals', 'approvedToday', 'rejectedToday', 'history'
         ));
     }
 
@@ -138,7 +138,7 @@ class ApprovalController extends Controller
         }
 
         if (! $service->canApproveAll($requestable, $request->user())) {
-            abort(403, 'Chỉ HR hoặc quản trị viên mới có thể duyệt toàn bộ chuỗi.');
+            abort(403, 'Bạn không có quyền duyệt thay để duyệt toàn bộ chuỗi.');
         }
 
         $validated = $request->validate([

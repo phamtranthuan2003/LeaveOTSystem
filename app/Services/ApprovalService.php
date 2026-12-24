@@ -174,7 +174,7 @@ class ApprovalService
                 return ['ok' => false, 'message' => 'Bước duyệt này đã được xử lý.'];
             }
 
-            $canApproveOutsideAssignment = $actor->isRole('admin', 'hr')
+            $canApproveOutsideAssignment = $actor->hasPermission('approval.override')
                 && $approval->approver_id !== $actor->id;
 
             if ($approval->approver_id !== $actor->id && ! $canApproveOutsideAssignment) {
@@ -228,7 +228,7 @@ class ApprovalService
                 AuditLogger::log(
                     'approve_step',
                     $requestable->getMorphClass(),
-                    ($canApproveOutsideAssignment ? 'HR/Admin duyệt thay bước ' : 'Duyệt bước ')."{$approval->step} cho {$requestable->code}",
+                    ($canApproveOutsideAssignment ? 'Duyệt thay bước ' : 'Duyệt bước ')."{$approval->step} cho {$requestable->code}",
                     $requestable
                 );
 
@@ -266,7 +266,7 @@ class ApprovalService
             AuditLogger::log(
                 'approve_final',
                 $requestable->getMorphClass(),
-                ($canApproveOutsideAssignment ? 'HR/Admin duyệt thay hoàn tất ' : 'Hoàn tất duyệt ').$requestable->code,
+                ($canApproveOutsideAssignment ? 'Duyệt thay hoàn tất ' : 'Hoàn tất duyệt ').$requestable->code,
                 $requestable
             );
 
@@ -313,7 +313,7 @@ class ApprovalService
                 return ['ok' => false, 'message' => 'Bước duyệt này đã được xử lý.'];
             }
 
-            $canApproveOutsideAssignment = $actor->isRole('admin', 'hr')
+            $canApproveOutsideAssignment = $actor->hasPermission('approval.override')
                 && $approval->approver_id !== $actor->id;
 
             if ($approval->approver_id !== $actor->id && ! $canApproveOutsideAssignment) {
@@ -359,7 +359,7 @@ class ApprovalService
             AuditLogger::log(
                 'reject',
                 $requestable->getMorphClass(),
-                ($canApproveOutsideAssignment ? 'HR/Admin từ chối thay ' : 'Từ chối ')."{$requestable->code}: {$note}",
+                ($canApproveOutsideAssignment ? 'Duyệt thay từ chối ' : 'Từ chối ')."{$requestable->code}: {$note}",
                 $requestable
             );
 
@@ -399,18 +399,18 @@ class ApprovalService
             return false;
         }
 
-        return $actor->isRole('admin', 'hr');
+        return $actor->hasPermission('approval.override');
     }
 
     /**
-     * HR và quản trị viên có thể duyệt toàn bộ các bước còn lại của một đơn đang chờ.
+     * Người có quyền duyệt thay có thể duyệt toàn bộ các bước còn lại của đơn đang chờ.
      */
     public function approveAll(Model $requestable, User $actor, ?string $note = null): array
     {
         $isAdmin = $actor->isRole('admin');
 
         if (! $this->canApproveAll($requestable, $actor)) {
-            return ['ok' => false, 'message' => 'Chỉ HR hoặc quản trị viên mới có thể duyệt toàn bộ chuỗi.'];
+            return ['ok' => false, 'message' => 'Bạn không có quyền duyệt thay để duyệt toàn bộ chuỗi.'];
         }
 
         $mailContext = null;

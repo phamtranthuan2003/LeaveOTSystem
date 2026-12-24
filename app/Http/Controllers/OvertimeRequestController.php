@@ -187,12 +187,12 @@ class OvertimeRequestController extends Controller
 
         $overtime->load(['user.department', 'user.manager', 'approvals.approver.role', 'approvals.approver.department', 'approvals.actor']);
 
-        $hasFullApprovalAccess = $user->isRole('admin', 'hr');
+        $canOverrideApproval = $user->hasPermission('approval.override');
         $currentApproval = $overtime->approvals->firstWhere('status', 'pending');
 
         $canApprove = $overtime->status === 'pending'
             && $currentApproval
-            && ($hasFullApprovalAccess || $currentApproval->approver_id === $user->id)
+            && ($canOverrideApproval || $currentApproval->approver_id === $user->id)
             && $user->hasPermission('ot.approve');
 
         $canApproveAll = $currentApproval !== null && $approvals->canApproveAll($overtime, $user);
@@ -239,7 +239,7 @@ class OvertimeRequestController extends Controller
     {
         if ($user->id === $overtime->user_id
             || $user->hasPermission('ot.view.all')
-            || ($user->isRole('admin', 'hr') && $user->hasPermission('ot.approve'))) {
+            || ($user->hasPermission('approval.override') && $user->hasPermission('ot.approve'))) {
             return;
         }
 

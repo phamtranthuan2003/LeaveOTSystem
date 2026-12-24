@@ -99,7 +99,7 @@ Blade views (resources/views/...)
 
 - Mỗi user có `role_id` → `roles.slug`.
 - Quyền nằm ở bảng `permissions.slug`; liên kết nhiều-nhiều qua `permission_role`.
-- `config/permissions.php` là danh mục đầy đủ các quyền, chia thành 9 nhóm và khai báo quyền mặc định cho từng vai trò.
+- `config/permissions.php` là danh mục đầy đủ các quyền, chia thành các nhóm và khai báo quyền mặc định cho từng vai trò.
 - `AppServiceProvider::boot()` duyệt `permissions.groups` và tạo Gate cho từng slug:
 
 ```php
@@ -110,6 +110,7 @@ Gate::define($permission, fn (User $user) => $user->hasPermission($permission));
   - Không có role → `false`.
   - Role `admin` → luôn `true`.
   - Còn lại → kiểm tra bảng `permissions` của role.
+- Quyền `approval.override` cho phép xem danh sách đơn nghỉ phép toàn công ty và xử lý thay đơn đang chờ ngay trong trang chi tiết; cần có thêm `leave.approve` để xem/duyệt đơn nghỉ phép hoặc `ot.approve` để duyệt OT. Hàng đợi duyệt và dashboard chỉ hiện bước được giao cho user, ngoại trừ admin có thể xem toàn bộ. HR được cấp quyền này mặc định.
 - `leave.approve`/`ot.approve` cho phép vai trò thông thường duyệt loại đơn tương ứng khi đến bước được phân công. HR và admin có quyền xem toàn bộ hàng chờ, duyệt thay và duyệt hết chuỗi; không có quyền vượt cấp có thể gán riêng qua ma trận.
 - `leave.edit.all` và `records.purge` được khai báo trong ma trận; HR mặc định được sửa đơn của người khác, còn admin có mọi quyền. Ma trận hiển thị toàn bộ quyền admin ở chế độ chỉ xem.
 - Kiểm tra 3 lớp:
@@ -775,7 +776,7 @@ Helper `setting($key, $default)` đọc cache `app_settings`; nếu lỗi DB tr�
 | `approve()` | public | Duyệt một bước hoặc hoàn tất | `approvals`, đơn, `leave_balances`, `app_notifications`, `audit_logs` |
 | `reject()` | public | Từ chối, skip bước còn lại, hoàn quỹ/credit | như trên |
 | `canApproveAll()` | public | Điều kiện nút duyệt toàn bộ | `approvals` |
-| `approveAll()` | public | Duyệt nhiều bước (admin hoặc quản lý cao nhất) | `approvals`, đơn, `leave_balances`, `app_notifications`, `audit_logs` |
+| `approveAll()` | public | Duyệt nhiều bước (vai trò có `approval.override`) | `approvals`, đơn, `leave_balances`, `app_notifications`, `audit_logs` |
 | `cancel()` | public | Huỷ đơn, hoàn quỹ, skip bước | đơn, `approvals`, `leave_balances`, `app_notifications`, `audit_logs` |
 | `deleteLeaveRequest()` | public | Hoàn quỹ + xoá đơn/approvals | `leave_requests`, `approvals`, `leave_balances` |
 | `updateLeaveRequest()` | public | Hoàn quỹ cũ, lưu mới, xử lý credit, trừ lại | `leave_requests`, `leave_balances` |

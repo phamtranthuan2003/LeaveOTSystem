@@ -57,12 +57,12 @@
                 <svg class="icon"><use href="#i-user"></use></svg>
                 Đơn của tôi
             </a>
-            @can('leave.view.all')
+            @if ($canViewAll)
                 <a href="{{ $allUrl }}" class="tab {{ $scope === 'all' ? 'active' : '' }}">
                     <svg class="icon"><use href="#i-users"></use></svg>
                     Toàn công ty
                 </a>
-            @endcan
+            @endif
         </div>
         @if ($query->total() > 0)
             <span class="text-sm muted">{{ $query->total() }} đơn phù hợp</span>

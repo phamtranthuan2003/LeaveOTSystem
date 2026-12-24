@@ -28,8 +28,10 @@ class LeaveRequestController extends Controller
     {
         $user = $request->user();
         $scope = $request->input('scope', 'mine');
+        $canViewAll = $user->hasPermission('leave.view.all')
+            || ($user->hasPermission('approval.override') && $user->hasPermission('leave.approve'));
 
-        if ($scope === 'all' && ! $user->hasPermission('leave.view.all')) {
+        if ($scope === 'all' && ! $canViewAll) {
             $scope = 'mine';
         }
 
@@ -64,7 +66,7 @@ class LeaveRequestController extends Controller
         $leaveTypes = LeaveType::orderBy('name')->get();
         $departments = Department::orderBy('name')->get();
 
-        return view('leave.index', compact('user', 'scope', 'year', 'stats', 'query', 'leaveTypes', 'departments'));
+        return view('leave.index', compact('user', 'scope', 'year', 'stats', 'query', 'leaveTypes', 'departments', 'canViewAll'));
     }
 
     public function create(Request $request): View
@@ -602,12 +604,12 @@ class LeaveRequestController extends Controller
 
         $leave->load(['user.department', 'user.manager', 'leaveType', 'handover', 'approvals.approver.role', 'approvals.approver.department', 'approvals.actor']);
 
-        $hasFullApprovalAccess = $user->isRole('admin', 'hr');
+        $canOverrideApproval = $user->hasPermission('approval.override');
         $currentApproval = $leave->approvals->firstWhere('status', 'pending');
 
         $canApprove = $leave->status === 'pending'
             && $currentApproval
-            && ($hasFullApprovalAccess || $currentApproval->approver_id === $user->id)
+            && ($canOverrideApproval || $currentApproval->approver_id === $user->id)
             && $user->hasPermission('leave.approve');
 
         $canApproveAll = $currentApproval !== null && $approvals->canApproveAll($leave, $user);
@@ -692,7 +694,7 @@ class LeaveRequestController extends Controller
     {
         if ($user->id === $leave->user_id
             || $user->hasPermission('leave.view.all')
-            || ($user->isRole('admin', 'hr') && $user->hasPermission('leave.approve'))) {
+            || ($user->hasPermission('approval.override') && $user->hasPermission('leave.approve'))) {
             return;
         }
 

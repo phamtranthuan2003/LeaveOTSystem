@@ -123,7 +123,12 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->role->permissions->contains('slug', $permission);
+        $permissions = $this->role->permissions;
+
+        return $permissions->contains('slug', $permission)
+            || ($permission === 'leave.view.own'
+                && $permissions->contains('slug', 'approval.override')
+                && $permissions->contains('slug', 'leave.approve'));
     }
 
     public function hasForgotAttendanceCredit(): bool
@@ -203,15 +208,9 @@ class User extends Authenticatable
 
     public function pendingApprovalCount(): int
     {
-        $isHr = $this->isRole('hr');
+        $isAdmin = $this->isRole('admin');
 
-        return Approval::where(function ($query) use ($isHr) {
-            $query->where('approver_id', $this->id);
-
-            if ($isHr) {
-                $query->orWhere('approver_role', 'hr');
-            }
-        })
+        return Approval::when(! $isAdmin, fn ($query) => $query->where('approver_id', $this->id))
             ->where('status', 'pending')
             ->whereHas('approvable', function ($query) {
                 $query->where('status', 'pending')
