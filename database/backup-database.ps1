@@ -44,10 +44,11 @@ if ($Install) {
     $trigger = New-ScheduledTaskTrigger -Daily -At '00:00'
     $principal = New-ScheduledTaskPrincipal `
         -UserId "$env:USERDOMAIN\$env:USERNAME" `
-        -LogonType S4U `
+        -LogonType Interactive `
         -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet `
         -StartWhenAvailable `
+        -WakeToRun `
         -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 
     Register-ScheduledTask `
@@ -98,8 +99,8 @@ else {
 }
 
 New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
-$timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-$backupFile = Join-Path $backupDirectory "${database}_${timestamp}.sql"
+$timestamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
+$backupFile = Join-Path $backupDirectory "database_$timestamp.sql"
 $arguments = @(
     "--host=$hostName"
     "--port=$port"
@@ -119,7 +120,7 @@ try {
     $env:MYSQL_PWD = $password
     & $dumpExecutable @arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "mysqldump kết thúc với mã lỗi $LASTEXITCODE."
+        throw "mysqldump failed with exit code $LASTEXITCODE."
     }
 
     if (-not (Test-Path -LiteralPath $backupFile -PathType Leaf) -or
