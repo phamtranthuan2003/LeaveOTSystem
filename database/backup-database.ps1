@@ -36,22 +36,24 @@ function Get-DotEnvValue {
 function Remove-ExpiredBackups {
     param([string]$Path)
 
-    $cutoffDate = (Get-Date).Date.AddDays(-2).ToString(
-        'yyyy-MM-dd',
-        [System.Globalization.CultureInfo]::InvariantCulture
-    )
-    $pattern = '^database_(\d{4}-\d{2}-\d{2})_\d{2}-\d{2}-\d{2}(?:\.sql)?$'
-    $removedCount = 0
-
-    foreach ($entry in Get-ChildItem -LiteralPath $Path -Force) {
-        if ($entry.Name -match $pattern -and
-            [string]::CompareOrdinal($Matches[1], $cutoffDate) -lt 0) {
-            Remove-Item -LiteralPath $entry.FullName -Recurse -Force
-            $removedCount++
+    $pattern = '^database_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:\.sql)?$'
+    $backups = @(
+        foreach ($entry in Get-ChildItem -LiteralPath $Path -Force) {
+            if ($entry.Name -match $pattern) {
+                [pscustomobject]@{
+                    Timestamp = $Matches[1]
+                    Entry = $entry
+                }
+            }
         }
+    )
+    $expiredBackups = @($backups | Sort-Object Timestamp -Descending | Select-Object -Skip 3)
+
+    foreach ($backup in $expiredBackups) {
+        Remove-Item -LiteralPath $backup.Entry.FullName -Recurse -Force
     }
 
-    return $removedCount
+    return $expiredBackups.Count
 }
 
 if ($Install) {
@@ -161,4 +163,4 @@ finally {
 
 $removedCount = Remove-ExpiredBackups -Path $backupDirectory
 Write-Output "Backup completed: $backupFile"
-Write-Output "Expired backups removed: $removedCount"
+Write-Output "Older backups removed: $removedCount (kept the 3 latest backups)"
