@@ -115,7 +115,7 @@ Trong PowerShell, tại thư mục dự án, đăng ký tác vụ chạy lúc 00
 powershell -ExecutionPolicy Bypass -File .\database\backup-database.ps1 -Install
 ```
 
-Script đọc thông tin kết nối MySQL/MariaDB từ `.env`, dùng `mysqldump.exe` trong XAMPP (hoặc `PATH`) và lưu file theo dạng `database\Backup\database_YYYY-MM-DD_HH-mm-ss.sql`. Máy cần bật, dịch vụ MySQL phải chạy và tài khoản Windows cần đăng nhập; Task Scheduler được cấu hình chạy bù khi máy hoạt động trở lại, đồng thời đánh thức máy nếu thiết lập nguồn cho phép. Chạy script không có `-Install` để tạo bản sao lưu ngay. Không đưa các file backup vào Git.
+Script đọc thông tin kết nối MySQL/MariaDB từ `.env`, dùng `mysqldump.exe` trong XAMPP (hoặc `PATH`) và lưu file theo dạng `database\Backup\database_YYYY-MM-DD_HH-mm-ss.sql`. Sau mỗi lần sao lưu thành công, script chỉ giữ backup của hôm nay và hai ngày trước đó; các file và thư mục backup cũ hơn có đúng định dạng tên do script tạo sẽ bị xóa. Máy cần bật, dịch vụ MySQL phải chạy và tài khoản Windows cần đăng nhập; Task Scheduler được cấu hình chạy bù khi máy hoạt động trở lại, đồng thời đánh thức máy nếu thiết lập nguồn cho phép. Chạy script không có `-Install` để tạo bản sao lưu ngay. Không đưa các file backup vào Git.
 
 ## Database của workspace hiện tại
 
