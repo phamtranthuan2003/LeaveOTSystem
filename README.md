@@ -107,6 +107,16 @@ Phép năm và nghỉ việc có lương dùng chung một loại phép duy nh�
 
 Để Laravel thực thi lịch, cần có tiến trình scheduler chạy liên tục khi phát triển (`php artisan schedule:work`) hoặc cấu hình Task Scheduler/cron gọi `php artisan schedule:run` mỗi phút. **Trên máy Windows đã kiểm tra ngày 14/12/2026, task `LeaveOTSystem-Laravel-Scheduler` đang Disabled**, vì vậy hai tác vụ định kỳ hiện không tự chạy trên máy đó.
 
+### Sao lưu database hằng ngày trên Windows/XAMPP
+
+Trong PowerShell, tại thư mục dự án, đăng ký tác vụ chạy lúc 00:00 hằng ngày:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\database\backup-database.ps1 -Install
+```
+
+Script đọc thông tin kết nối MySQL/MariaDB từ `.env`, dùng `mysqldump.exe` trong XAMPP (hoặc `PATH`) và lưu file `.sql` có ngày giờ trong `database\Backup`. Máy cần bật và dịch vụ MySQL phải chạy; nếu máy tắt đúng giờ, Task Scheduler sẽ chạy bù khi máy hoạt động trở lại. Chạy script không có `-Install` để tạo bản sao lưu ngay. Không đưa các file backup vào Git.
+
 ## Database của workspace hiện tại
 
 Đã kiểm tra kết nối Laravel trực tiếp ngày 14/12/2026: workspace đang dùng MySQL database `leave_ot_system`. Database có 106 tài khoản đang hoạt động, 8 vai trò, 35 đơn vị (level sâu nhất là 3), 8 loại nghỉ và chưa có đơn nghỉ/OT. Có 35 migration đã chạy; migration hợp nhất AL/CL và migration bổ sung quyền tường minh hiện đang **Pending** và chưa được áp dụng lên database này. Database hiện tại đã dùng `CL` cho phép năm. Sao lưu database trước khi chạy `php artisan migrate` trên môi trường có dữ liệu.
